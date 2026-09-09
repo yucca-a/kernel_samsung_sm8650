@@ -40,6 +40,10 @@ void format(void)
 	exit(2);
 }
 
+#ifndef OPENSSL_IS_BORINGSSL
+#define USE_PKCS11_ENGINE
+#endif
+
 static void display_openssl_errors(int l)
 {
 	const char *file;
@@ -77,7 +81,9 @@ static void drain_openssl_errors(void)
 		}					\
 	} while(0)
 
+#ifdef USE_PKCS11_ENGINE
 static const char *key_pass;
+#endif
 static BIO *wb;
 static char *cert_dst;
 static int kbuild_verbose;
@@ -106,7 +112,9 @@ int main(int argc, char **argv)
 
 	kbuild_verbose = atoi(getenv("KBUILD_VERBOSE")?:"0");
 
-        key_pass = getenv("KBUILD_SIGN_PIN");
+#ifdef USE_PKCS11_ENGINE
+	key_pass = getenv("KBUILD_SIGN_PIN");
+#endif
 
 	if (argc != 3)
 		format();
