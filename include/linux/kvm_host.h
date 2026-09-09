@@ -303,8 +303,10 @@ static inline bool kvm_vcpu_can_poll(ktime_t cur, ktime_t stop)
 struct kvm_mmio_fragment {
 	gpa_t gpa;
 	void *data;
+#ifdef CONFIG_X86
 	u64 val;
-	unsigned int len;
+#endif
+	unsigned len;
 };
 
 struct kvm_vcpu {
@@ -365,9 +367,12 @@ struct kvm_vcpu {
 		bool dy_eligible;
 	} spin_loop;
 #endif
-	bool wants_to_run;
 	bool preempted;
 	bool ready;
+#ifndef __GENKSYMS__
+	/* Fits the existing arm64 padding before arch. */
+	bool wants_to_run;
+#endif
 	struct kvm_vcpu_arch arch;
 	struct kvm_vcpu_stat stat;
 	char stats_id[KVM_STATS_NAME_SIZE];

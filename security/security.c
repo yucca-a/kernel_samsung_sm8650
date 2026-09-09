@@ -30,7 +30,10 @@
 #include <linux/msg.h>
 #include <linux/task_integrity.h>
 #include <net/flow.h>
+#ifndef __GENKSYMS__
+/* Preserve the opaque socket types used by the existing exported ABI. */
 #include <net/sock.h>
+#endif
 
 #define MAX_LSM_EVM_XATTR	2
 

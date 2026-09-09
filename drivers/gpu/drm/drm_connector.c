@@ -2900,24 +2900,25 @@ void drm_mode_put_tile_group(struct drm_device *dev,
 EXPORT_SYMBOL(drm_mode_put_tile_group);
 
 /**
- * drm_mode_get_tile_group - get a reference to an existing tile group
+ * drm_get_tile_group - get a reference to an existing tile group
  * @dev: DRM device
- * @topology_id: 9-byte unique ID per monitor.
+ * @topology_id: unique ID per monitor
+ * @len: eight bytes for legacy callers, nine for a full DisplayID
  *
  * Use the unique bytes to get a reference to an existing tile group.
  *
  * RETURNS:
  * tile group or NULL if not found.
  */
-struct drm_tile_group *drm_mode_get_tile_group(struct drm_device *dev,
-					       const char topology_id[9])
+static struct drm_tile_group *drm_get_tile_group(struct drm_device *dev,
+					       const char *topology_id, size_t len)
 {
 	struct drm_tile_group *tg;
 	int id;
 
 	mutex_lock(&dev->mode_config.idr_mutex);
 	idr_for_each_entry(&dev->mode_config.tile_idr, tg, id) {
-		if (!memcmp(tg->group_data, topology_id, sizeof(tg->group_data))) {
+		if (!memcmp(tg->group_data, topology_id, len)) {
 			if (!kref_get_unless_zero(&tg->refcount))
 				tg = NULL;
 			mutex_unlock(&dev->mode_config.idr_mutex);
@@ -2927,12 +2928,26 @@ struct drm_tile_group *drm_mode_get_tile_group(struct drm_device *dev,
 	mutex_unlock(&dev->mode_config.idr_mutex);
 	return NULL;
 }
+struct drm_tile_group *drm_mode_get_tile_group_id(struct drm_device *dev,
+					       const char topology_id[9])
+{
+	return drm_get_tile_group(dev, topology_id, 9);
+}
+EXPORT_SYMBOL(drm_mode_get_tile_group_id);
+
+/* Already-built drivers still supply an eight-byte topology buffer. */
+struct drm_tile_group *drm_mode_get_tile_group(struct drm_device *dev,
+					     const char topology[8])
+{
+	return drm_get_tile_group(dev, topology, 8);
+}
 EXPORT_SYMBOL(drm_mode_get_tile_group);
 
 /**
- * drm_mode_create_tile_group - create a tile group from a displayid description
+ * drm_create_tile_group - create a tile group from a displayid description
  * @dev: DRM device
- * @topology_id: 9-byte unique ID per monitor.
+ * @topology_id: unique ID per monitor
+ * @len: eight bytes for legacy callers, nine for a full DisplayID
  *
  * Create a tile group for the unique monitor, and get a unique
  * identifier for the tile group.
@@ -2940,8 +2955,8 @@ EXPORT_SYMBOL(drm_mode_get_tile_group);
  * RETURNS:
  * new tile group or NULL.
  */
-struct drm_tile_group *drm_mode_create_tile_group(struct drm_device *dev,
-						  const char topology_id[9])
+static struct drm_tile_group *drm_create_tile_group(struct drm_device *dev,
+						  const char *topology_id, size_t len)
 {
 	struct drm_tile_group *tg;
 	int ret;
@@ -2951,7 +2966,7 @@ struct drm_tile_group *drm_mode_create_tile_group(struct drm_device *dev,
 		return NULL;
 
 	kref_init(&tg->refcount);
-	memcpy(tg->group_data, topology_id, sizeof(tg->group_data));
+	memcpy(tg->group_data, topology_id, len);
 	tg->dev = dev;
 
 	mutex_lock(&dev->mode_config.idr_mutex);
@@ -2965,5 +2980,17 @@ struct drm_tile_group *drm_mode_create_tile_group(struct drm_device *dev,
 
 	mutex_unlock(&dev->mode_config.idr_mutex);
 	return tg;
+}
+struct drm_tile_group *drm_mode_create_tile_group_id(struct drm_device *dev,
+						  const char topology_id[9])
+{
+	return drm_create_tile_group(dev, topology_id, 9);
+}
+EXPORT_SYMBOL(drm_mode_create_tile_group_id);
+
+struct drm_tile_group *drm_mode_create_tile_group(struct drm_device *dev,
+						const char topology[8])
+{
+	return drm_create_tile_group(dev, topology, 8);
 }
 EXPORT_SYMBOL(drm_mode_create_tile_group);

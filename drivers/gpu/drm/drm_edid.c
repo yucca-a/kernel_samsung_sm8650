@@ -6986,9 +6986,9 @@ static void drm_parse_tiled_block(struct drm_connector *connector,
 		      num_h_tile + 1, num_v_tile + 1, tile_h_loc, tile_v_loc);
 	DRM_DEBUG_KMS("vend %c%c%c\n", tile->topology_id[0], tile->topology_id[1], tile->topology_id[2]);
 
-	tg = drm_mode_get_tile_group(connector->dev, tile->topology_id);
+	tg = drm_mode_get_tile_group_id(connector->dev, tile->topology_id);
 	if (!tg)
-		tg = drm_mode_create_tile_group(connector->dev, tile->topology_id);
+		tg = drm_mode_create_tile_group_id(connector->dev, tile->topology_id);
 	if (!tg)
 		return;
 

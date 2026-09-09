@@ -925,9 +925,6 @@ struct task_struct {
 	 */
 	unsigned			sched_remote_wakeup:1;
 
-	/* Save user-dumpable when mm goes away */
-	unsigned			user_dumpable:1;
-
 	/* Bit to tell LSMs we're in execve(): */
 	unsigned			in_execve:1;
 	unsigned			in_iowait:1;
@@ -1519,10 +1516,6 @@ struct task_struct {
 	unsigned long			prev_lowest_stack;
 #endif
 
-#ifdef CONFIG_RANDOMIZE_KSTACK_OFFSET
-	u32				kstack_offset;
-#endif
-
 #ifdef CONFIG_X86_MCE
 	void __user			*mce_vaddr;
 	__u64				mce_kflags;
@@ -1565,7 +1558,11 @@ struct task_struct {
 
 	ANDROID_KABI_USE(1, unsigned int saved_state);
 	ANDROID_KABI_USE(2, struct task_dma_buf_info *dmabuf_info);
-	ANDROID_KABI_RESERVE(3);
+#ifdef CONFIG_RANDOMIZE_KSTACK_OFFSET
+	ANDROID_KABI_USE2(3, bool user_dumpable, u32 kstack_offset);
+#else
+	ANDROID_KABI_USE(3, bool user_dumpable);
+#endif
 	ANDROID_KABI_RESERVE(4);
 	ANDROID_KABI_RESERVE(5);
 	ANDROID_KABI_RESERVE(6);

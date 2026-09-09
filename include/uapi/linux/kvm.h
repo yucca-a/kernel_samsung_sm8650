@@ -557,7 +557,11 @@ struct kvm_coalesced_mmio {
 
 struct kvm_coalesced_mmio_ring {
 	__u32 first, last;
+#ifdef __GENKSYMS__
+	struct kvm_coalesced_mmio coalesced_mmio[];
+#else
 	__DECLARE_FLEX_ARRAY(struct kvm_coalesced_mmio, coalesced_mmio);
+#endif
 };
 
 #define KVM_COALESCED_MMIO_MAX \
@@ -636,7 +640,11 @@ struct kvm_clear_dirty_log {
 /* for KVM_SET_SIGNAL_MASK */
 struct kvm_signal_mask {
 	__u32 len;
+#ifdef __GENKSYMS__
+	__u8 sigset[];
+#else
 	__DECLARE_FLEX_ARRAY(__u8, sigset);
+#endif
 };
 
 /* for KVM_TPR_ACCESS_REPORTING */
@@ -1250,7 +1258,11 @@ struct kvm_irq_routing_entry {
 struct kvm_irq_routing {
 	__u32 nr;
 	__u32 flags;
+#ifdef __GENKSYMS__
+	struct kvm_irq_routing_entry entries[];
+#else
 	__DECLARE_FLEX_ARRAY(struct kvm_irq_routing_entry, entries);
+#endif
 };
 
 #endif
@@ -1370,7 +1382,11 @@ struct kvm_dirty_tlb {
 
 struct kvm_reg_list {
 	__u64 n; /* number of regs */
+#ifdef __GENKSYMS__
+	__u64 reg[];
+#else
 	__DECLARE_FLEX_ARRAY(__u64, reg);
+#endif
 };
 
 struct kvm_one_reg {
@@ -2191,7 +2207,11 @@ struct kvm_stats_desc {
 	__u16 size;
 	__u32 offset;
 	__u32 bucket_size;
+#ifdef __GENKSYMS__
+	char name[];
+#else
 	__DECLARE_FLEX_ARRAY(char, name);
+#endif
 };
 
 #define KVM_GET_STATS_FD  _IO(KVMIO,  0xce)

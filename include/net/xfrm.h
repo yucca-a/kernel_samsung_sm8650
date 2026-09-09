@@ -143,7 +143,10 @@ struct xfrm_dev_offload {
 	struct net_device	*real_dev;
 	unsigned long		offload_handle;
 	u8			dir : 2;
+#ifndef __GENKSYMS__
+	/* Uses spare bits after dir in the frozen arm64 layout. */
 	u8			type : 2;
+#endif
 };
 
 struct xfrm_mode {
