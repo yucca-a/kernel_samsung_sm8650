@@ -6,9 +6,10 @@
 
 > 2026-09-09 更新：LTS 6.1.187；移除全部 Wild 性能/日志/唤醒调优。
 > 保留 BBR、ZRAM LZ4、Unicode、Droidspaces、ipset 等现有功能。
-> ReSukiSU 固定至 `f1dd81dc`，SuSFS 更新至 2.3.0，Re:Kernel 保持官方 11.6，通信改用 Generic Netlink（与 SM8750 已验证的 Freezer 兼容修复一致，本机型待真机复测）。
+> ReSukiSU 固定至 `f1dd81dc`，SuSFS 更新至 2.3.0，Re:Kernel 使用官方 11.6 + Generic Netlink；最新 LKM / ReSukiSU 已通过真机启动与 Freezer 连接测试。
 > ZeroMount 内核补丁源 `c2cb7161` 尚无更新，保留现有兼容修复。
 > ZRAM/LZ4 和 ipset 沿用本 LTS 系列的内核实现及修复；它们不是独立的用户态软件包。
+> 已验证发布：[LKM](https://github.com/yucca-a/kernel_samsung_sm8650/releases/tag/sm8650-lkm-614b1a3) · [ReSukiSU](https://github.com/yucca-a/kernel_samsung_sm8650/releases/tag/sm8650-resukisu-614b1a3)
 
 > 面向骁龙 8 Gen 3（SM8650）三星 Galaxy S24 全系的自定义 Android GKI 内核。
 
@@ -79,7 +80,7 @@ S24 全家桶都跑这同一份 SM8650 GKI 内核，只是 `ro.product.device` c
 | SUSFS | ✅ | ❌¹ | [ShirkNeko/susfs4ksu](https://github.com/ShirkNeko/susfs4ksu)（`gki-android14-6.1`） |
 | ZeroMount | ✅ | ❌¹ | [Enginex0/Super-Builders](https://github.com/Enginex0/Super-Builders)（`android14-6.1/ReSukiSU`） |
 | Baseband-guard | ✅ | ✅ | [vc-teahouse/Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) |
-| Re:Kernel | ✅ | ✅ | 内置 `build/features/rekernel` |
+| Re:Kernel 11.6（Generic Netlink） | ✅ | ✅ | 官方源码，内置 `build/features/rekernel` |
 | NTSync（Wine/Proton） | ✅ | ✅ | Linux mainline ² |
 | Droidspaces（容器） | ✅ | ✅ | mainline 配置 + KABI 补丁 ² |
 | Unicode 绕过修复 | ✅ | ✅ | WildKernels |
@@ -182,6 +183,9 @@ GPL-2.0。本树派生自：
 
 # kernel_samsung_sm8650
 
+> **2026-09-09 validated release:** Linux 6.1.187 with all Wild performance/log/wakeup tuning removed. Official Re:Kernel 11.6 uses Generic Netlink; the latest LKM and ReSukiSU builds passed device boot and Freezer connectivity tests.
+> Downloads: [LKM](https://github.com/yucca-a/kernel_samsung_sm8650/releases/tag/sm8650-lkm-614b1a3) · [ReSukiSU](https://github.com/yucca-a/kernel_samsung_sm8650/releases/tag/sm8650-resukisu-614b1a3)
+
 > Custom Android GKI kernel for the Snapdragon 8 Gen 3 (SM8650) Samsung Galaxy S24 family.
 
 A custom kernel for **Galaxy S24 / S24+ / S24 Ultra**, running Android 14 on Linux 6.1.187 (KMI generation 7), based on Samsung's `pineapple` GKI (android14-6.1) and merged forward to the latest 6.1.x LTS.
@@ -223,7 +227,7 @@ The whole S24 family runs this one SM8650 GKI kernel; only the `ro.product.devic
 | SUSFS | ✅ | ❌¹ | ShirkNeko/susfs4ksu (`gki-android14-6.1`) |
 | ZeroMount | ✅ | ❌¹ | Enginex0/Super-Builders (`android14-6.1/ReSukiSU`) |
 | Baseband-guard | ✅ | ✅ | vc-teahouse/Baseband-guard |
-| Re:Kernel | ✅ | ✅ | vendored `build/features/rekernel` |
+| Re:Kernel 11.6 (Generic Netlink) | ✅ | ✅ | official source, vendored `build/features/rekernel` |
 | NTSync | ✅ | ✅ | Linux mainline ² |
 | Droidspaces | ✅ | ✅ | mainline configs + KABI shim ² |
 | Unicode bypass fix | ✅ | ✅ | WildKernels |
