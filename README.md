@@ -4,20 +4,26 @@
 
 # kernel_samsung_sm8650
 
+> 2026-09-09 更新：LTS 6.1.187；移除全部 Wild 性能/日志/唤醒调优。
+> 保留 BBR、ZRAM LZ4、Unicode、Droidspaces、ipset 等现有功能。
+> ReSukiSU 固定至 `f1dd81dc`，SuSFS 更新至 2.3.0，Re:Kernel 更新至 11.6（保留旧 Netlink 协议）。
+> ZeroMount 内核补丁源 `c2cb7161` 尚无更新，保留现有兼容修复。
+> ZRAM/LZ4 和 ipset 沿用本 LTS 系列的内核实现及修复；它们不是独立的用户态软件包。
+
 > 面向骁龙 8 Gen 3（SM8650）三星 Galaxy S24 全系的自定义 Android GKI 内核。
 
 ![SoC](https://img.shields.io/badge/SoC-Snapdragon_8_Gen_3-0a7bbb)
 ![Android](https://img.shields.io/badge/Android-14-3ddc84)
-![Kernel](https://img.shields.io/badge/Linux-6.1.172-f6a500)
+![Kernel](https://img.shields.io/badge/Linux-6.1.187-f6a500)
 ![KMI](https://img.shields.io/badge/KMI-android14--7-9aa0a6)
 ![Root](https://img.shields.io/badge/Root-ReSukiSU%20%2B%20SUSFS%20%2B%20ZeroMount-c2185b)
 ![License](https://img.shields.io/badge/License-GPL--2.0-2962ff)
 
-基于三星 `pineapple` GKI（android14-6.1）的自定义内核，面向 **Galaxy S24 / S24+ / S24 Ultra**，搭载 Android 14、Linux 6.1.172（KMI generation 7），并前向合并至最新 6.1.x LTS。
+基于三星 `pineapple` GKI（android14-6.1）的自定义内核，面向 **Galaxy S24 / S24+ / S24 Ultra**，搭载 Android 14、Linux 6.1.187（KMI generation 7），并前向合并至最新 6.1.x LTS。
 
 > **定位**：本树主要面向 **Samsung 设备**，也只在 Samsung 机型上测试与发布。因为合并了上游 LTS，它理论上也能跑在同 SoC 的其他设备上，但这一点不作保证。
 
-构建是 **mode-driven** 的：git 树是干净基线，**不**提交任何 KSU / SUSFS / ZeroMount / Wild 补丁；`build/build.sh` 在编译期抓取并应用它们，因此同一份基线既能产出内置 root 版、也能产出纯净版，且便于对上游持续前向合并。
+构建是 **mode-driven** 的：git 树是干净基线，**不**提交任何 KSU / SUSFS / ZeroMount 补丁；`build/build.sh` 在编译期抓取并应用它们，因此同一份基线既能产出内置 root 版、也能产出纯净版，且便于对上游持续前向合并。
 
 ---
 
@@ -30,7 +36,6 @@
 - 🧭 **ZeroMount** — 配合 SUSFS 进一步收敛挂载检测面。
 - 📡 **Baseband-guard** — LSM 级保护 modem / vbmeta / dtbo，任何 root 用户都改不动。
 - 🔔 **Re:Kernel** — 内置，提供前后台 / 网络事件通知，便于省电与后台管控。
-- ⚡ **Wild 全套性能补丁** — F2FS/ext4 调优、内存与调度优化、唤醒/功耗优化、日志降噪一整套。
 - 🎮 **NTSync** — Windows NT 风格同步原语，跑 Wine / Proton 游戏更顺。
 - 📦 **Droidspaces 容器** — SYSVIPC / 命名空间 / netfilter 开关，可在 Android 里跑 Linux 容器、chroot。
 - 💾 **NTFS3 读写** — OTG 上的 NTFS 盘可读写（含 LZX/XPRESS 压缩）。
@@ -75,7 +80,6 @@ S24 全家桶都跑这同一份 SM8650 GKI 内核，只是 `ro.product.device` c
 | ZeroMount | ✅ | ❌¹ | [Enginex0/Super-Builders](https://github.com/Enginex0/Super-Builders)（`android14-6.1/ReSukiSU`） |
 | Baseband-guard | ✅ | ✅ | [vc-teahouse/Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) |
 | Re:Kernel | ✅ | ✅ | 内置 `build/features/rekernel` |
-| Wild 性能补丁 | ✅ | ✅ | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches) |
 | NTSync（Wine/Proton） | ✅ | ✅ | Linux mainline ² |
 | Droidspaces（容器） | ✅ | ✅ | mainline 配置 + KABI 补丁 ² |
 | Unicode 绕过修复 | ✅ | ✅ | WildKernels |
@@ -88,7 +92,7 @@ S24 全家桶都跑这同一份 SM8650 GKI 内核，只是 `ro.product.device` c
 | 三星安全栈禁用 | ✅ | ✅ | 构建期 `scripts/config` 覆盖 |
 
 ¹ `lkm` 模式关闭 SUSFS：`fs/susfs.c` 引用了仅在 `CONFIG_KSU=y` 时才链接的 `ksu_*` 符号。
-² 标 mainline/upstream 的特性源自 Linux 上游，并非 Wild 首创；构建时我们从 [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches) 取**已适配到本 GKI 版本**的 backport，省去自行回合的工作。真正属于 Wild 的是上面「Wild 性能补丁」那一行（其自有的性能/降噪调优集）。
+² NTSync、Droidspaces 等已有功能继续保留；Wild 补丁仓库仅用于 Unicode 修复和现有 Droidspaces KABI 补丁，不再应用性能、日志或唤醒调优。
 
 ---
 
@@ -124,8 +128,8 @@ out/arch/arm64/boot/Image                 # 当前模式产出的内核镜像
 ```
 
 Release tag 形如 `sm8650-resukisu-db74e75`；zip 产物仍保持
-`SM8650_resukisu_6.1.172_0614.zip` 这类命名。内核版本号形如
-`6.1.172-android14-7-YuccaA-db74e75-4k`，其中 `db74e75` 是源码短 commit。
+`SM8650_resukisu_6.1.187_0614.zip` 这类命名。内核版本号形如
+`6.1.187-android14-7-YuccaA-db74e75-4k`，其中 `db74e75` 是源码短 commit。
 
 ---
 
@@ -180,11 +184,11 @@ GPL-2.0。本树派生自：
 
 > Custom Android GKI kernel for the Snapdragon 8 Gen 3 (SM8650) Samsung Galaxy S24 family.
 
-A custom kernel for **Galaxy S24 / S24+ / S24 Ultra**, running Android 14 on Linux 6.1.172 (KMI generation 7), based on Samsung's `pineapple` GKI (android14-6.1) and merged forward to the latest 6.1.x LTS.
+A custom kernel for **Galaxy S24 / S24+ / S24 Ultra**, running Android 14 on Linux 6.1.187 (KMI generation 7), based on Samsung's `pineapple` GKI (android14-6.1) and merged forward to the latest 6.1.x LTS.
 
 > **Scope:** primarily for **Samsung devices**, and tested/released on Samsung models only. Because it merges upstream LTS it can in principle run on other same-SoC devices too, but that is not guaranteed.
 
-The build is **mode-driven**: the git tree is a clean base with **no** KSU / SUSFS / ZeroMount / Wild patches committed; `build/build.sh` fetches and applies them at build time, so one base produces either variant and stays easy to forward-merge against upstream.
+The build is **mode-driven**: the git tree is a clean base with **no** KSU / SUSFS / ZeroMount patches committed; `build/build.sh` fetches and applies them at build time, so one base produces either variant and stays easy to forward-merge against upstream.
 
 ## ✨ Highlights
 
@@ -192,7 +196,6 @@ The build is **mode-driven**: the git tree is a clean base with **no** KSU / SUS
 
 - 🔓 **Built-in root** — ReSukiSU (KernelSU) compiled in (`resukisu`); or a clean `lkm` mode where root is injected at flash time.
 - 🫥 **SUSFS hiding** · 🧭 **ZeroMount** · 📡 **Baseband-guard** · 🔔 **Re:Kernel**
-- ⚡ **Full Wild performance patch set** — F2FS/ext4 tuning, mm & scheduler tweaks, wakeup/power optimizations, logspam silencing.
 - 🎮 **NTSync** (Wine/Proton) · 📦 **Droidspaces** (Linux containers) · 💾 **NTFS3** (+LZX/XPRESS)
 - 🗜️ **zram lz4 + FQ/BBR** · 📁 **Full tmpfs** (ACL/XATTR/INODE64) · 🕸️ **Full ipset suite**
 - 🕵️ **IPv6 NAT hidden** from `/proc/config.gz` · 🛡️ **Samsung security stack disabled** (most complete list of the three) · 🚀 **ccache**
@@ -221,7 +224,6 @@ The whole S24 family runs this one SM8650 GKI kernel; only the `ro.product.devic
 | ZeroMount | ✅ | ❌¹ | Enginex0/Super-Builders (`android14-6.1/ReSukiSU`) |
 | Baseband-guard | ✅ | ✅ | vc-teahouse/Baseband-guard |
 | Re:Kernel | ✅ | ✅ | vendored `build/features/rekernel` |
-| Wild perf patches | ✅ | ✅ | WildKernels/kernel_patches |
 | NTSync | ✅ | ✅ | Linux mainline ² |
 | Droidspaces | ✅ | ✅ | mainline configs + KABI shim ² |
 | Unicode bypass fix | ✅ | ✅ | WildKernels |
@@ -233,7 +235,7 @@ The whole S24 family runs this one SM8650 GKI kernel; only the `ro.product.devic
 | Samsung security stack disabled | ✅ | ✅ | `scripts/config` overrides |
 
 ¹ SUSFS is off in `lkm`: `fs/susfs.c` references `ksu_*` symbols that only link with `CONFIG_KSU=y`.
-² Features marked mainline/upstream originate in upstream Linux, not Wild. At build time we fetch versions **already backported to this GKI tree** from [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches) to avoid re-doing the backport. What is genuinely Wild's is the "Wild perf patches" row (their curated performance/logspam set).
+² Existing NTSync and Droidspaces functionality is retained. The Wild patch repository is used only for the Unicode fix and existing Droidspaces KABI patch; performance, log and wakeup tuning is no longer applied.
 
 ## 🚀 Build
 
@@ -245,7 +247,7 @@ PACK=1 build/build.sh     # also pack an AnyKernel3 zip
 TOOLCHAIN_DIR=../toolchain_samsung_sm8750/kernel_platform/prebuilts build/build.sh
 ```
 
-Output: `out/arch/arm64/boot/Image` from the selected mode and, with `PACK=1`, `../SM8650_<tag>_<ver>_<MMDD>.zip`. Release tag example: `sm8650-resukisu-db74e75`. Kernel release string example: `6.1.172-android14-7-YuccaA-db74e75-4k`. Requires the Samsung `clang-r510928` prebuilts and network on first build; ccache is used automatically when present.
+Output: `out/arch/arm64/boot/Image` from the selected mode and, with `PACK=1`, `../SM8650_<tag>_<ver>_<MMDD>.zip`. Release tag example: `sm8650-resukisu-db74e75`. Kernel release string example: `6.1.187-android14-7-YuccaA-db74e75-4k`. Requires the Samsung `clang-r510928` prebuilts and network on first build; ccache is used automatically when present.
 
 ## ⚙️ Build switches
 
