@@ -209,3 +209,11 @@ build.sh
 /security/baseband-guard
 # the kernel tree ignores any file named build.sh (line ~187); keep ours
 !/build/build.sh
+
+# Unified build entry caches and prepared-source metadata
+/.ccache/
+/.ccache_bin/
+/.resukisu-patch-state.json
+
+# Public unified build entry (override legacy build.sh ignore)
+!/build.sh
