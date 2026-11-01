@@ -463,10 +463,6 @@ static int do_read_inode(struct inode *inode)
 
 	init_idisk_time(inode);
 
-	/* Need all the flag bits */
-	f2fs_init_read_extent_tree(inode, node_page);
-	f2fs_init_age_extent_tree(inode);
-
 	if (!sanity_check_inode(inode, node_page)) {
 		print_block_data(sbi->sb, inode->i_ino, page_address(node_page),
 				0, F2FS_BLKSIZE);
@@ -476,7 +472,7 @@ static int do_read_inode(struct inode *inode)
 		return -EFSCORRUPTED;
 	}
 
-	if (!sanity_check_extent_cache(inode)) {
+	if (!sanity_check_extent_cache(inode, node_page)) {
 		print_block_data(sbi->sb, inode->i_ino, page_address(node_page),
 				0, F2FS_BLKSIZE);
 		f2fs_bug_on(sbi, 1);
@@ -491,6 +487,10 @@ static int do_read_inode(struct inode *inode)
 		f2fs_bug_on(sbi, 1);
 	}
 
+	/* Need all the flag bits */
+	f2fs_init_read_extent_tree(inode, node_page);
+
+	f2fs_init_age_extent_tree(inode);
 	f2fs_put_page(node_page, 1);
 
 	stat_inc_inline_xattr(inode);

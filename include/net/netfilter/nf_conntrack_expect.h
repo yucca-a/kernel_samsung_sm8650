@@ -7,6 +7,7 @@
 #define _NF_CONNTRACK_EXPECT_H
 
 #include <linux/refcount.h>
+#include <linux/android_kabi.h>
 
 #include <net/netfilter/nf_conntrack.h>
 #include <net/netfilter/nf_conntrack_zones.h>
@@ -43,8 +44,15 @@ struct nf_conntrack_expect {
 	/* The conntrack of the master connection */
 	struct nf_conn *master;
 
-	/* Timer function; deletes the expectation. */
+	/* jiffies32 when this expectation expires */
+#ifdef __GENKSYMS__
 	struct timer_list timeout;
+#else
+	union {
+		struct timer_list timeout; /* Preserve vendor layout. */
+		u32 timeout_jiffies;
+	};
+#endif
 
 	/* Usage count. */
 	refcount_t use;
@@ -76,6 +84,14 @@ struct nf_ct_expect_storage {
 
 #define nf_ct_expect_creator(_exp) \
 	(container_of(_exp, struct nf_ct_expect_storage, exp)->creator)
+static inline bool nf_ct_exp_is_expired(const struct nf_conntrack_expect *exp)
+{
+	if (READ_ONCE(exp->flags) & NF_CT_EXPECT_DEAD)
+		return true;
+
+	return (__s32)(READ_ONCE(exp->timeout_jiffies) - nfct_time_stamp) <= 0;
+}
+
 
 static inline struct net *nf_ct_exp_net(struct nf_conntrack_expect *exp)
 {
@@ -128,7 +144,6 @@ static inline void nf_ct_unlink_expect(struct nf_conntrack_expect *exp)
 
 void nf_ct_remove_expectations(struct nf_conn *ct);
 void nf_ct_unexpect_related(struct nf_conntrack_expect *exp);
-bool nf_ct_remove_expect(struct nf_conntrack_expect *exp);
 
 void nf_ct_expect_iterate_destroy(bool (*iter)(struct nf_conntrack_expect *e, void *data), void *data);
 void nf_ct_expect_iterate_net(struct net *net,
@@ -150,5 +165,8 @@ static inline int nf_ct_expect_related(struct nf_conntrack_expect *expect,
 {
 	return nf_ct_expect_related_report(expect, 0, 0, flags);
 }
+
+struct nf_conn_help;
+void nf_ct_expectation_gc(struct nf_conn_help *master_help);
 
 #endif /*_NF_CONNTRACK_EXPECT_H*/
