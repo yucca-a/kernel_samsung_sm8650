@@ -264,6 +264,9 @@ struct sock *dccp_create_openreq_child(const struct sock *sk,
 int dccp_v4_do_rcv(struct sock *sk, struct sk_buff *skb);
 
 struct sock *dccp_v4_request_recv_sock(const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req);
+struct sock *dccp_v4_request_recv_sock_ext(const struct sock *sk, struct sk_buff *skb,
 				       struct request_sock *req,
 				       struct dst_entry *dst,
 				       struct request_sock *req_unhash,

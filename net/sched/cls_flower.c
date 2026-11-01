@@ -3462,7 +3462,8 @@ static bool fl_delete_empty(struct tcf_proto *tp)
 	return tp->deleting;
 }
 
-static struct tcf_proto_ops cls_fl_ops __read_mostly = {
+static struct tcf_proto_ops_ext cls_fl_ops __read_mostly = {
+	.ops = {
 	.kind		= "flower",
 	.classify	= fl_classify,
 	.init		= fl_init,
@@ -3481,20 +3482,21 @@ static struct tcf_proto_ops cls_fl_ops __read_mostly = {
 	.bind_class	= fl_bind_class,
 	.tmplt_create	= fl_tmplt_create,
 	.tmplt_destroy	= fl_tmplt_destroy,
-	.tmplt_reoffload = fl_tmplt_reoffload,
 	.tmplt_dump	= fl_tmplt_dump,
 	.owner		= THIS_MODULE,
-	.flags		= TCF_PROTO_OPS_DOIT_UNLOCKED,
+	.flags		= TCF_PROTO_OPS_DOIT_UNLOCKED | TCF_PROTO_OPS_TMPLT_EXT,
+	},
+	.tmplt_reoffload = fl_tmplt_reoffload,
 };
 
 static int __init cls_fl_init(void)
 {
-	return register_tcf_proto_ops(&cls_fl_ops);
+	return register_tcf_proto_ops(&cls_fl_ops.ops);
 }
 
 static void __exit cls_fl_exit(void)
 {
-	unregister_tcf_proto_ops(&cls_fl_ops);
+	unregister_tcf_proto_ops(&cls_fl_ops.ops);
 }
 
 module_init(cls_fl_init);

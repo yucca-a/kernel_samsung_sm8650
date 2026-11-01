@@ -27,6 +27,10 @@ struct blk_flush_queue {
 	spinlock_t		mq_flush_lock;
 };
 
+/* Owned by the request_queue slab, never by callers of the public API. */
+#include "blk-qos-abi.h"
+
+
 extern struct kmem_cache *blk_requestq_cachep;
 extern struct kmem_cache *blk_requestq_srcu_cachep;
 extern struct kobj_type blk_queue_ktype;

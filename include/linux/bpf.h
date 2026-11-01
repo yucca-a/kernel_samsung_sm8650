@@ -584,7 +584,9 @@ struct bpf_func_proto {
 	u64 (*func)(u64 r1, u64 r2, u64 r3, u64 r4, u64 r5);
 	bool gpl_only;
 	bool pkt_access;
-	bool might_sleep;
+#ifndef __GENKSYMS__
+	bool might_sleep; /* existing padding before ret_type */
+#endif
 	enum bpf_return_type ret_type;
 	union {
 		struct {
@@ -1185,9 +1187,6 @@ struct bpf_prog_aux {
 	bool sleepable;
 	bool tail_call_reachable;
 	bool xdp_has_frags;
-	bool is_extended; /* true if extended by freplace program */
-	u64 prog_array_member_cnt; /* counts how many times as member of prog_array */
-	struct mutex ext_mutex; /* mutex for is_extended and prog_array_member_cnt */
 	/* BTF_KIND_FUNC_PROTO for valid attach_btf_id */
 	const struct btf_type *attach_func_proto;
 	/* function name for valid attach_btf_id */
@@ -1248,6 +1247,18 @@ struct bpf_prog_aux {
 	ANDROID_KABI_RESERVE(1);
 };
 
+struct bpf_prog_aux_storage {
+	struct bpf_prog_aux aux;
+	bool is_extended;
+	u64 prog_array_member_cnt;
+	struct mutex ext_mutex;
+};
+
+static inline struct bpf_prog_aux_storage *bpf_prog_aux_ext(struct bpf_prog_aux *aux)
+{
+	return container_of(aux, struct bpf_prog_aux_storage, aux);
+}
+
 struct bpf_prog {
 	u16			pages;		/* Number of allocated pages */
 	u16			jited:1,	/* Is our filter JIT'ed? */
@@ -1300,10 +1311,14 @@ struct bpf_link {
 	/* rcu is used before freeing, work can be used to schedule that
 	 * RCU-based freeing before that, so they never overlap
 	 */
+#ifdef __GENKSYMS__
+	struct work_struct work;
+#else
 	union {
 		struct rcu_head rcu;
 		struct work_struct work;
 	};
+#endif
 };
 
 struct bpf_link_ops {
@@ -1316,14 +1331,13 @@ struct bpf_link_ops {
 	 * if underlying BPF program is sleepable we go through tasks trace
 	 * RCU GP and then "classic" RCU GP
 	 */
-	void (*dealloc_deferred)(struct bpf_link *link);
 	int (*detach)(struct bpf_link *link);
 	int (*update_prog)(struct bpf_link *link, struct bpf_prog *new_prog,
 			   struct bpf_prog *old_prog);
 	void (*show_fdinfo)(const struct bpf_link *link, struct seq_file *seq);
 	int (*fill_link_info)(const struct bpf_link *link,
 			      struct bpf_link_info *info);
-	ANDROID_KABI_RESERVE(1);
+	ANDROID_KABI_USE(1, void (*dealloc_deferred)(struct bpf_link *link));
 };
 
 struct bpf_tramp_link {

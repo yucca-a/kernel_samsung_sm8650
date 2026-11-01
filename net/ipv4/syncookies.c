@@ -198,7 +198,7 @@ struct sock *tcp_get_cookie_sock(struct sock *sk, struct sk_buff *skb,
 	struct sock *child;
 	bool own_req;
 
-	child = icsk->icsk_af_ops->syn_recv_sock(sk, skb, req, dst,
+	child = inet_csk_syn_recv_sock(icsk->icsk_af_ops, sk, skb, req, dst,
 						 NULL, &own_req, NULL);
 	if (child) {
 		refcount_set(&req->rsk_refcnt, 1);

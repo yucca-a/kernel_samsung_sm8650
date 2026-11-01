@@ -364,7 +364,6 @@ struct dm_target {
 	/*
 	 * Set if this target requires stable data during writeback.
 	 */
-	bool needs_stable_writes:1;
 
 	/*
 	 * Set if we need to limit the number of in-flight bios when swapping.
@@ -389,8 +388,9 @@ struct dm_target {
 	 */
 	bool needs_bio_set_dev:1;
 
-	ANDROID_KABI_RESERVE(1);
+	ANDROID_KABI_USE(1, bool needs_stable_writes);
 	ANDROID_KABI_RESERVE(2);
+
 };
 
 void *dm_per_bio_data(struct bio *bio, size_t data_size);

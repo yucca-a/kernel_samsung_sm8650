@@ -10,12 +10,18 @@
 #include <linux/atomic.h>
 #include <linux/types.h>
 #include <linux/module.h>
+#ifndef __GENKSYMS__
 #include <linux/of.h>
+#endif
 #include <linux/kernel.h>
 #include <linux/slab.h>
 #include <linux/device.h>
 
 #include "common.h"
+
+/* Keep protocol export type visibility at the established bus boundary. */
+EXPORT_SYMBOL_GPL(scmi_protocol_register);
+EXPORT_SYMBOL_GPL(scmi_protocol_unregister);
 
 BLOCKING_NOTIFIER_HEAD(scmi_requested_devices_nh);
 EXPORT_SYMBOL_GPL(scmi_requested_devices_nh);

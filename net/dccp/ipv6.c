@@ -411,7 +411,7 @@ drop:
 	return -1;
 }
 
-static struct sock *dccp_v6_request_recv_sock(const struct sock *sk,
+static struct sock *dccp_v6_request_recv_sock_ext(const struct sock *sk,
 					      struct sk_buff *skb,
 					      struct request_sock *req,
 					      struct dst_entry *dst,
@@ -432,7 +432,7 @@ static struct sock *dccp_v6_request_recv_sock(const struct sock *sk,
 		/*
 		 *	v6 mapped
 		 */
-		newsk = dccp_v4_request_recv_sock(sk, skb, req, dst,
+		newsk = dccp_v4_request_recv_sock_ext(sk, skb, req, dst,
 						  req_unhash, own_req,
 						  opt_child_init);
 		if (newsk == NULL)
@@ -571,6 +571,13 @@ out_nonewsk:
 out:
 	__NET_INC_STATS(sock_net(sk), LINUX_MIB_LISTENDROPS);
 	return NULL;
+}
+
+static struct sock *dccp_v6_request_recv_sock(const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req)
+{
+	return dccp_v6_request_recv_sock_ext(sk, skb, req, dst, req_unhash, own_req, NULL);
 }
 
 /* The socket must have it's spinlock held when we get
@@ -988,6 +995,7 @@ static const struct inet_connection_sock_af_ops dccp_ipv6_af_ops = {
 	.rebuild_header	   = inet6_sk_rebuild_header,
 	.conn_request	   = dccp_v6_conn_request,
 	.syn_recv_sock	   = dccp_v6_request_recv_sock,
+	.syn_recv_sock_ext = dccp_v6_request_recv_sock_ext,
 	.net_header_len	   = sizeof(struct ipv6hdr),
 	.setsockopt	   = ipv6_setsockopt,
 	.getsockopt	   = ipv6_getsockopt,
@@ -1004,6 +1012,7 @@ static const struct inet_connection_sock_af_ops dccp_ipv6_mapped = {
 	.rebuild_header	   = inet_sk_rebuild_header,
 	.conn_request	   = dccp_v6_conn_request,
 	.syn_recv_sock	   = dccp_v6_request_recv_sock,
+	.syn_recv_sock_ext = dccp_v6_request_recv_sock_ext,
 	.net_header_len	   = sizeof(struct iphdr),
 	.setsockopt	   = ipv6_setsockopt,
 	.getsockopt	   = ipv6_getsockopt,

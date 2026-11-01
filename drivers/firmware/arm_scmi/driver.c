@@ -215,7 +215,6 @@ int scmi_protocol_register(const struct scmi_protocol *proto)
 
 	return 0;
 }
-EXPORT_SYMBOL_GPL(scmi_protocol_register);
 
 void scmi_protocol_unregister(const struct scmi_protocol *proto)
 {
@@ -225,7 +224,6 @@ void scmi_protocol_unregister(const struct scmi_protocol *proto)
 
 	pr_debug("Unregistered SCMI Protocol 0x%x\n", proto->id);
 }
-EXPORT_SYMBOL_GPL(scmi_protocol_unregister);
 
 /**
  * scmi_create_protocol_devices  - Create devices for all pending requests for

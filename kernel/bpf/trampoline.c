@@ -553,8 +553,8 @@ static int bpf_freplace_check_tgt_prog(struct bpf_prog *tgt_prog)
 {
 	struct bpf_prog_aux *aux = tgt_prog->aux;
 
-	guard(mutex)(&aux->ext_mutex);
-	if (aux->prog_array_member_cnt)
+	guard(mutex)(&bpf_prog_aux_ext(aux)->ext_mutex);
+	if (bpf_prog_aux_ext(aux)->prog_array_member_cnt)
 		/* Program extensions can not extend target prog when the target
 		 * prog has been updated to any prog_array map as tail callee.
 		 * It's to prevent a potential infinite loop like:
@@ -563,7 +563,7 @@ static int bpf_freplace_check_tgt_prog(struct bpf_prog *tgt_prog)
 		 */
 		return -EBUSY;
 
-	aux->is_extended = true;
+	bpf_prog_aux_ext(aux)->is_extended = true;
 	return 0;
 }
 
@@ -644,8 +644,8 @@ static int __bpf_trampoline_unlink_prog(struct bpf_tramp_link *link,
 		err = bpf_arch_text_poke(tr->func.addr, BPF_MOD_JUMP,
 					 tr->extension_prog->bpf_func, NULL);
 		tr->extension_prog = NULL;
-		guard(mutex)(&tgt_prog->aux->ext_mutex);
-		tgt_prog->aux->is_extended = false;
+		guard(mutex)(&bpf_prog_aux_ext(tgt_prog->aux)->ext_mutex);
+		bpf_prog_aux_ext(tgt_prog->aux)->is_extended = false;
 		return err;
 	}
 	hlist_del_init(&link->tramp_hlist);

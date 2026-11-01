@@ -402,9 +402,9 @@ static inline u64 dccp_v4_init_sequence(const struct sk_buff *skb)
  * The three way handshake has completed - we got a valid ACK or DATAACK -
  * now create the new socket.
  *
- * This is the equivalent of TCP's tcp_v4_syn_recv_sock
+ * This is the equivalent of TCP's tcp_v4_syn_recv_sock_ext
  */
-struct sock *dccp_v4_request_recv_sock(const struct sock *sk,
+struct sock *dccp_v4_request_recv_sock_ext(const struct sock *sk,
 				       struct sk_buff *skb,
 				       struct request_sock *req,
 				       struct dst_entry *dst,
@@ -463,6 +463,14 @@ put_and_exit:
 	dccp_done(newsk);
 	goto exit;
 }
+
+struct sock *dccp_v4_request_recv_sock(const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req)
+{
+	return dccp_v4_request_recv_sock_ext(sk, skb, req, dst, req_unhash, own_req, NULL);
+}
+EXPORT_SYMBOL_GPL(dccp_v4_request_recv_sock_ext);
 EXPORT_SYMBOL_GPL(dccp_v4_request_recv_sock);
 
 static struct dst_entry* dccp_v4_route_skb(struct net *net, struct sock *sk,
@@ -932,6 +940,7 @@ static const struct inet_connection_sock_af_ops dccp_ipv4_af_ops = {
 	.rebuild_header	   = inet_sk_rebuild_header,
 	.conn_request	   = dccp_v4_conn_request,
 	.syn_recv_sock	   = dccp_v4_request_recv_sock,
+	.syn_recv_sock_ext = dccp_v4_request_recv_sock_ext,
 	.net_header_len	   = sizeof(struct iphdr),
 	.setsockopt	   = ip_setsockopt,
 	.getsockopt	   = ip_getsockopt,

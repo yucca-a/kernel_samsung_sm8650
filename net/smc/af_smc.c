@@ -113,7 +113,7 @@ static void smc_set_keepalive(struct sock *sk, int val)
 	smc->clcsock->sk->sk_prot->keepalive(smc->clcsock->sk, val);
 }
 
-static struct sock *smc_tcp_syn_recv_sock(const struct sock *sk,
+static struct sock *smc_tcp_syn_recv_sock_ext(const struct sock *sk,
 					  struct sk_buff *skb,
 					  struct request_sock *req,
 					  struct dst_entry *dst,
@@ -144,7 +144,7 @@ static struct sock *smc_tcp_syn_recv_sock(const struct sock *sk,
 	}
 
 	/* passthrough to original syn recv sock fct */
-	child = smc->ori_af_ops->syn_recv_sock(sk, skb, req, dst, req_unhash,
+	child = inet_csk_syn_recv_sock(smc->ori_af_ops, sk, skb, req, dst, req_unhash,
 					       own_req, opt_child_init);
 	/* child must not inherit smc or its ops */
 	if (child) {
@@ -163,6 +163,13 @@ drop:
 	if (smc)
 		sock_put(&smc->sk);
 	return NULL;
+}
+
+static struct sock *smc_tcp_syn_recv_sock(const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req)
+{
+	return smc_tcp_syn_recv_sock_ext(sk, skb, req, dst, req_unhash, own_req, NULL);
 }
 
 static bool smc_hs_congested(const struct sock *sk)
@@ -2577,6 +2584,7 @@ static int smc_listen(struct socket *sock, int backlog)
 
 	smc->af_ops = *smc->ori_af_ops;
 	smc->af_ops.syn_recv_sock = smc_tcp_syn_recv_sock;
+	smc->af_ops.syn_recv_sock_ext = smc_tcp_syn_recv_sock_ext;
 
 	inet_csk(smc->clcsock->sk)->icsk_af_ops = &smc->af_ops;
 

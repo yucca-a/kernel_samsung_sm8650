@@ -987,6 +987,7 @@ int usb_register_device_driver(struct usb_device_driver *new_udriver,
 		return -ENODEV;
 
 	new_udriver->driver.name = new_udriver->name;
+	new_udriver->drvwrap.for_devices = 1;
 	new_udriver->driver.bus = &usb_bus_type;
 	new_udriver->driver.probe = usb_probe_device;
 	new_udriver->driver.remove = usb_unbind_device;
@@ -1054,6 +1055,8 @@ int usb_register_driver(struct usb_driver *new_driver, struct module *owner,
 		return -ENODEV;
 
 	new_driver->driver.name = new_driver->name;
+	new_driver->drvwrap.for_devices = 0;
+	spin_lock_init(&new_driver->dynids.lock);
 	new_driver->driver.bus = &usb_bus_type;
 	new_driver->driver.probe = usb_probe_interface;
 	new_driver->driver.remove = usb_unbind_interface;

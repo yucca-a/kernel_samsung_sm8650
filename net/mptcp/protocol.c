@@ -2355,9 +2355,8 @@ static void mptcp_retransmit_timer(struct timer_list *t)
 
 static void mptcp_tout_timer(struct timer_list *t)
 {
-	struct inet_connection_sock *icsk =
-		from_timer(icsk, t, mptcp_tout_timer);
-	struct sock *sk = &icsk->icsk_inet.sk;
+	struct mptcp_sock *msk = from_timer(msk, t, mptcp_tout_timer);
+	struct sock *sk = (struct sock *)msk;
 
 	mptcp_schedule_work(sk);
 	sock_put(sk);
@@ -2789,7 +2788,7 @@ void mptcp_reset_tout_timer(struct mptcp_sock *msk, unsigned long fail_tout)
 	 */
 	timeout = inet_csk(sk)->icsk_mtup.probe_timestamp ? close_timeout : fail_tout;
 
-	sk_reset_timer(sk, &inet_csk(sk)->mptcp_tout_timer, timeout);
+	sk_reset_timer(sk, &mptcp_sk(sk)->mptcp_tout_timer, timeout);
 }
 
 static void mptcp_mp_fail_no_response(struct mptcp_sock *msk)
@@ -2922,7 +2921,7 @@ static int __mptcp_init_sock(struct sock *sk)
 	spin_lock_init(&msk->fallback_lock);
 
 	timer_setup(&sk->mptcp_retransmit_timer, mptcp_retransmit_timer, 0);
-	timer_setup(&msk->sk.mptcp_tout_timer, mptcp_tout_timer, 0);
+	timer_setup(&msk->mptcp_tout_timer, mptcp_tout_timer, 0);
 
 	return 0;
 }
@@ -3099,7 +3098,7 @@ static void __mptcp_destroy_sock(struct sock *sk)
 	might_sleep();
 
 	mptcp_stop_rtx_timer(sk);
-	sk_stop_timer(sk, &inet_csk(sk)->mptcp_tout_timer);
+	sk_stop_timer(sk, &mptcp_sk(sk)->mptcp_tout_timer);
 	msk->pm.status = 0;
 
 	sk->sk_prot->destroy(sk);
@@ -3285,7 +3284,7 @@ static int mptcp_disconnect(struct sock *sk, int flags)
 	msk->timer_ival = TCP_RTO_MIN;
 	sk_stop_timer_sync(sk, &sk->mptcp_retransmit_timer);
 	icsk->icsk_mtup.probe_timestamp = 0;
-	sk_stop_timer_sync(sk, &icsk->mptcp_tout_timer);
+	sk_stop_timer_sync(sk, &mptcp_sk(sk)->mptcp_tout_timer);
 
 	if (mptcp_sk(sk)->token)
 		mptcp_event(MPTCP_EVENT_CLOSED, mptcp_sk(sk), NULL, GFP_KERNEL);
@@ -3504,7 +3503,7 @@ static struct sock *mptcp_accept(struct sock *sk, int flags, int *err,
 		new_mptcp_sock = subflow->conn;
 
 		/* is_mptcp should be false if subflow->conn is missing, see
-		 * subflow_syn_recv_sock()
+		 * subflow_syn_recv_sock_ext()
 		 */
 		if (WARN_ON_ONCE(!new_mptcp_sock)) {
 			tcp_sk(newsk)->is_mptcp = 0;

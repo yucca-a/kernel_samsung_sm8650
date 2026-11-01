@@ -900,11 +900,11 @@ static void *prog_fd_array_get_ptr(struct bpf_map *map,
 		return ERR_PTR(-EINVAL);
 	}
 
-	mutex_lock(&prog->aux->ext_mutex);
-	is_extended = prog->aux->is_extended;
+	mutex_lock(&bpf_prog_aux_ext(prog->aux)->ext_mutex);
+	is_extended = bpf_prog_aux_ext(prog->aux)->is_extended;
 	if (!is_extended)
-		prog->aux->prog_array_member_cnt++;
-	mutex_unlock(&prog->aux->ext_mutex);
+		bpf_prog_aux_ext(prog->aux)->prog_array_member_cnt++;
+	mutex_unlock(&bpf_prog_aux_ext(prog->aux)->ext_mutex);
 	if (is_extended) {
 		/* Extended prog can not be tail callee. It's to prevent a
 		 * potential infinite loop like:
@@ -922,9 +922,9 @@ static void prog_fd_array_put_ptr(void *ptr)
 {
 	struct bpf_prog *prog = ptr;
 
-	mutex_lock(&prog->aux->ext_mutex);
-	prog->aux->prog_array_member_cnt--;
-	mutex_unlock(&prog->aux->ext_mutex);
+	mutex_lock(&bpf_prog_aux_ext(prog->aux)->ext_mutex);
+	bpf_prog_aux_ext(prog->aux)->prog_array_member_cnt--;
+	mutex_unlock(&bpf_prog_aux_ext(prog->aux)->ext_mutex);
 	/* bpf_prog is freed after one RCU or tasks trace grace period */
 	bpf_prog_put(prog);
 }

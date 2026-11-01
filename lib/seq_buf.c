@@ -339,7 +339,7 @@ int seq_buf_path(struct seq_buf *s, const struct path *path, const char *esc)
  *
  * Returns -EFAULT if the copy to userspace fails.
  */
-int seq_buf_to_user(struct seq_buf *s, char __user *ubuf, size_t start, int cnt)
+int seq_buf_to_user_at(struct seq_buf *s, char __user *ubuf, size_t start, int cnt)
 {
 	int len;
 	int ret;
@@ -422,4 +422,14 @@ int seq_buf_hex_dump(struct seq_buf *s, const char *prefix_str, int prefix_type,
 			return ret;
 	}
 	return 0;
+}
+
+/* Legacy cursor API for existing modules; new users may supply a position. */
+int seq_buf_to_user(struct seq_buf *s, char __user *ubuf, int cnt)
+{
+	int ret = seq_buf_to_user_at(s, ubuf, s->readpos, cnt);
+
+	if (ret > 0)
+		s->readpos += ret;
+	return ret;
 }

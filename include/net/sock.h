@@ -491,10 +491,14 @@ struct sock {
 	__u32			sk_dst_pending_confirm;
 	u32			sk_pacing_status; /* see enum sk_pacing */
 	long			sk_sndtimeo;
+#ifdef __GENKSYMS__
+	struct timer_list	sk_timer;
+#else
 	union {
 		struct timer_list sk_timer;
 		struct timer_list mptcp_retransmit_timer;
 	};
+#endif
 	__u32			sk_priority;
 	__u32			sk_mark;
 	unsigned long		sk_pacing_rate; /* bytes per second */
@@ -551,7 +555,9 @@ struct sock {
 	u8			sk_txtime_deadline_mode : 1,
 				sk_txtime_report_errors : 1,
 				sk_txtime_unused : 6;
-	bool			sk_use_task_frag;
+#ifndef __GENKSYMS__
+	bool			sk_use_task_frag; /* consumes existing alignment padding */
+#endif
 
 	struct socket		*sk_socket;
 	void			*sk_user_data;

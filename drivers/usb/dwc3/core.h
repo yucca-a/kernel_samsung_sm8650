@@ -1165,7 +1165,6 @@ struct dwc3_scratchpad_array {
  */
 struct dwc3 {
 	struct work_struct	drd_work;
-	struct work_struct	err_recovery_work;
 	struct dwc3_trb		*ep0_trb;
 	void			*bounce;
 	void			*scratchbuf;
@@ -1183,7 +1182,6 @@ struct dwc3 {
 	struct mutex		mutex;
 
 	/* serializes pull-up run/stop vs error recovery */
-	struct mutex		connect_mutex;
 
 	struct device		*dev;
 	struct device		*sysdev;
@@ -1227,8 +1225,6 @@ struct dwc3 {
 	enum usb_dr_mode	role_switch_default_mode;
 
 	struct power_supply	*usb_psy;
-	struct work_struct	vbus_draw_work;
-	unsigned int		current_limit;
 
 	u32			fladj;
 	u32			ref_clk_per;
@@ -1303,9 +1299,7 @@ struct dwc3 {
 	enum dwc3_ep0_next	ep0_next_event;
 	enum dwc3_ep0_state	ep0state;
 	enum dwc3_link_state	link_state;
-	enum dwc3_err_state	err_state;
 
-	u32			err_recovery_count;
 
 	u16			u2sel;
 	u16			u2pel;
@@ -1394,9 +1388,21 @@ struct dwc3 {
 
 	ANDROID_KABI_RESERVE(1);
 	ANDROID_KABI_RESERVE(2);
-	ANDROID_KABI_RESERVE(3);
+	ANDROID_KABI_USE(3, struct dwc3_abi_state *abi_state);
 	ANDROID_KABI_RESERVE(4);
 };
+
+/* Core-owned state, independent of vendor controller allocation size. */
+struct dwc3_abi_state {
+	struct dwc3 *dwc;
+	struct work_struct	err_recovery_work;
+	struct mutex		connect_mutex;
+	enum dwc3_err_state	err_state;
+	u32			err_recovery_count;
+	struct work_struct	vbus_draw_work;
+	unsigned int		current_limit;
+};
+
 
 /**
  * struct dwc3_vendor - contains parameters without modifying the format of DWC3 core

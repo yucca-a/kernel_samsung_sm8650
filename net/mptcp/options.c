@@ -1017,7 +1017,7 @@ static bool check_fully_established(struct mptcp_sock *msk, struct sock *ssk,
 	 */
 	if (likely(subflow->fully_established)) {
 		/* on passive sockets, check for 3rd ack retransmission
-		 * note that msk is always set by subflow_syn_recv_sock()
+		 * note that msk is always set by subflow_syn_recv_sock_ext()
 		 * for mp_join subflows
 		 */
 		if (TCP_SKB_CB(skb)->seq == subflow->ssn_offset + 1 &&

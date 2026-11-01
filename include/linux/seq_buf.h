@@ -19,6 +19,7 @@ struct seq_buf {
 	char			*buffer;
 	size_t			size;
 	size_t			len;
+	loff_t			readpos;
 };
 
 #define DECLARE_SEQ_BUF(NAME, SIZE)			\
@@ -30,6 +31,7 @@ struct seq_buf {
 static inline void seq_buf_clear(struct seq_buf *s)
 {
 	s->len = 0;
+	s->readpos = 0;
 	if (s->size)
 		s->buffer[0] = '\0';
 }
@@ -151,7 +153,8 @@ int seq_buf_printf(struct seq_buf *s, const char *fmt, ...);
 extern __printf(2, 0)
 int seq_buf_vprintf(struct seq_buf *s, const char *fmt, va_list args);
 extern int seq_buf_print_seq(struct seq_file *m, struct seq_buf *s);
-extern int seq_buf_to_user(struct seq_buf *s, char __user *ubuf,
+extern int seq_buf_to_user(struct seq_buf *s, char __user *ubuf, int cnt);
+extern int seq_buf_to_user_at(struct seq_buf *s, char __user *ubuf,
 			   size_t start, int cnt);
 extern int seq_buf_puts(struct seq_buf *s, const char *str);
 extern int seq_buf_putc(struct seq_buf *s, unsigned char c);

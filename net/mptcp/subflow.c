@@ -698,7 +698,7 @@ void mptcp_subflow_fully_established(struct mptcp_subflow_context *subflow,
 	WRITE_ONCE(msk->fully_established, true);
 }
 
-static struct sock *subflow_syn_recv_sock(const struct sock *sk,
+static struct sock *subflow_syn_recv_sock_ext(const struct sock *sk,
 					  struct sk_buff *skb,
 					  struct request_sock *req,
 					  struct dst_entry *dst,
@@ -750,7 +750,7 @@ static struct sock *subflow_syn_recv_sock(const struct sock *sk,
 	}
 
 create_child:
-	child = listener->icsk_af_ops->syn_recv_sock(sk, skb, req, dst,
+	child = inet_csk_syn_recv_sock(listener->icsk_af_ops, sk, skb, req, dst,
 						     req_unhash, own_req, opt_child_init);
 
 	if (child && *own_req) {
@@ -857,6 +857,13 @@ fallback:
 		SUBFLOW_REQ_INC_STATS(req, MPTCP_MIB_MPCAPABLEPASSIVEFALLBACK);
 	mptcp_subflow_drop_ctx(child);
 	return child;
+}
+
+static struct sock *subflow_syn_recv_sock(const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req)
+{
+	return subflow_syn_recv_sock_ext(sk, skb, req, dst, req_unhash, own_req, NULL);
 }
 
 static struct inet_connection_sock_af_ops subflow_specific __ro_after_init;
@@ -1903,7 +1910,7 @@ static void subflow_ulp_clone(const struct request_sock *req,
 	new_ctx->tcp_sock = newsk;
 
 	if (subflow_req->mp_capable) {
-		/* see comments in subflow_syn_recv_sock(), MPTCP connection
+		/* see comments in subflow_syn_recv_sock_ext(), MPTCP connection
 		 * is fully established only after we receive the remote key
 		 */
 		new_ctx->mp_capable = 1;
@@ -1995,6 +2002,7 @@ void __init mptcp_subflow_init(void)
 	subflow_specific = ipv4_specific;
 	subflow_specific.conn_request = subflow_v4_conn_request;
 	subflow_specific.syn_recv_sock = subflow_syn_recv_sock;
+	subflow_specific.syn_recv_sock_ext = subflow_syn_recv_sock_ext;
 	subflow_specific.sk_rx_dst_set = subflow_finish_connect;
 	subflow_specific.rebuild_header = subflow_rebuild_header;
 
@@ -2035,6 +2043,7 @@ void __init mptcp_subflow_v6_init(void)
 	subflow_v6_specific = ipv6_specific;
 	subflow_v6_specific.conn_request = subflow_v6_conn_request;
 	subflow_v6_specific.syn_recv_sock = subflow_syn_recv_sock;
+	subflow_v6_specific.syn_recv_sock_ext = subflow_syn_recv_sock_ext;
 	subflow_v6_specific.sk_rx_dst_set = subflow_finish_connect;
 	subflow_v6_specific.rebuild_header = subflow_v6_rebuild_header;
 

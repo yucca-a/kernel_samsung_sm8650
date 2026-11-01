@@ -314,7 +314,7 @@ static void tcf_proto_count_usesw(struct tcf_proto *tp, bool add)
 
 	if (!add) {
 		if (tp->usesw && tp->counted) {
-			if (!atomic_dec_return(&block->useswcnt))
+			if (!atomic_dec_return(&tcf_block_useswcnt(block)))
 				static_branch_dec(&tcf_sw_enabled_key);
 			tp->counted = false;
 		}
@@ -328,7 +328,7 @@ static void tcf_proto_count_usesw(struct tcf_proto *tp, bool add)
 	}
 	spin_unlock(&tp->lock);
 
-	if (counted && atomic_inc_return(&block->useswcnt) == 1)
+	if (counted && atomic_inc_return(&tcf_block_useswcnt(block)) == 1)
 		static_branch_inc(&tcf_sw_enabled_key);
 #endif
 }
@@ -926,7 +926,7 @@ static struct tcf_block *tcf_block_create(struct net *net, struct Qdisc *q,
 {
 	struct tcf_block *block;
 
-	block = kzalloc(sizeof(*block), GFP_KERNEL);
+	block = kzalloc(sizeof(struct tcf_block_storage), GFP_KERNEL);
 	if (!block) {
 		NL_SET_ERR_MSG(extack, "Memory allocation for block failed");
 		return ERR_PTR(-ENOMEM);
@@ -1476,7 +1476,7 @@ tcf_block_playback_offloads(struct tcf_block *block, flow_setup_cb_t *cb,
 		     chain = __tcf_get_next_chain(block, chain),
 		     tcf_chain_put(chain_prev)) {
 		if (chain->tmplt_ops && add)
-			chain->tmplt_ops->tmplt_reoffload(chain, true, cb,
+			tcf_tmplt_reoffload(chain->tmplt_ops)(chain, true, cb,
 							  cb_priv);
 		for (tp = __tcf_get_next_proto(chain, NULL); tp;
 		     tp_prev = tp,
@@ -1494,7 +1494,7 @@ tcf_block_playback_offloads(struct tcf_block *block, flow_setup_cb_t *cb,
 			}
 		}
 		if (chain->tmplt_ops && !add)
-			chain->tmplt_ops->tmplt_reoffload(chain, false, cb,
+			tcf_tmplt_reoffload(chain->tmplt_ops)(chain, false, cb,
 							  cb_priv);
 	}
 
@@ -2913,7 +2913,7 @@ static int tc_chain_tmplt_add(struct tcf_chain *chain, struct net *net,
 	if (IS_ERR(ops))
 		return PTR_ERR(ops);
 	if (!ops->tmplt_create || !ops->tmplt_destroy || !ops->tmplt_dump ||
-	    !ops->tmplt_reoffload) {
+	    !tcf_tmplt_reoffload(ops)) {
 		NL_SET_ERR_MSG(extack, "Chain templates are not supported with specified classifier");
 		module_put(ops->owner);
 		return -EOPNOTSUPP;

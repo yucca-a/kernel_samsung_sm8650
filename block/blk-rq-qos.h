@@ -4,6 +4,7 @@
 
 #include <linux/kernel.h>
 #include <linux/blkdev.h>
+#include "blk-qos-abi.h"
 #include <linux/blk_types.h>
 #include <linux/atomic.h>
 #include <linux/wait.h>
@@ -87,7 +88,7 @@ static inline void rq_wait_init(struct rq_wait *rq_wait)
 
 static inline int rq_qos_add(struct request_queue *q, struct rq_qos *rqos)
 {
-	lockdep_assert_held(&q->rq_qos_mutex);
+	lockdep_assert_held(&queue_rq_qos_mutex(q));
 
 	/*
 	 * No IO can be in-flight when adding rqos, so freeze queue, which
@@ -119,7 +120,7 @@ static inline void rq_qos_del(struct request_queue *q, struct rq_qos *rqos)
 {
 	struct rq_qos **cur;
 
-	lockdep_assert_held(&q->rq_qos_mutex);
+	lockdep_assert_held(&queue_rq_qos_mutex(q));
 
 	blk_mq_freeze_queue(q);
 	for (cur = &q->rq_qos; *cur; cur = &(*cur)->next) {

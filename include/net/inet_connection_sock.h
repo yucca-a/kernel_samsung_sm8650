@@ -43,9 +43,7 @@ struct inet_connection_sock_af_ops {
 				      struct request_sock *req,
 				      struct dst_entry *dst,
 				      struct request_sock *req_unhash,
-				      bool *own_req,
-				      void (*opt_child_init)(struct sock *newsk,
-							     const struct sock *sk));
+				      bool *own_req);
 	u16	    net_header_len;
 	u16	    net_frag_header_len;
 	u16	    sockaddr_len;
@@ -56,8 +54,31 @@ struct inet_connection_sock_af_ops {
 	void	    (*addr2sockaddr)(struct sock *sk, struct sockaddr *);
 	void	    (*mtu_reduced)(struct sock *sk);
 
-	ANDROID_KABI_RESERVE(1);
+	ANDROID_KABI_USE(1, struct sock *(*syn_recv_sock_ext)(const struct sock *sk, struct sk_buff *skb,
+				      struct request_sock *req,
+				      struct dst_entry *dst,
+				      struct request_sock *req_unhash,
+				      bool *own_req,
+				      void (*opt_child_init)(struct sock *newsk,
+							     const struct sock *sk)));
 };
+
+static inline struct sock *inet_csk_syn_recv_sock(
+		const struct inet_connection_sock_af_ops *ops,
+		const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req,
+		void (*opt_child_init)(struct sock *, const struct sock *))
+{
+	if (ops->syn_recv_sock_ext)
+		return ops->syn_recv_sock_ext(sk, skb, req, dst, req_unhash,
+					     own_req, opt_child_init);
+	/* Legacy providers have no pre-publication child initialization hook. */
+	if (opt_child_init)
+		return NULL;
+	return ops->syn_recv_sock(sk, skb, req, dst, req_unhash, own_req);
+}
+
 
 /** inet_connection_sock - INET connection oriented sock
  *
@@ -97,10 +118,7 @@ struct inet_connection_sock {
 	unsigned long		  icsk_timeout;
 	struct timer_list	  icsk_retransmit_timer;
 	struct timer_list	  icsk_delack_timer;
-	union {
-		struct timer_list icsk_keepalive_timer;
-		struct timer_list mptcp_tout_timer;
-	};
+
 	__u32			  icsk_rto;
 	__u32                     icsk_rto_min;
 	__u32                     icsk_delack_max;

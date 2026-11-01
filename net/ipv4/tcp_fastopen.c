@@ -245,7 +245,7 @@ static struct sock *tcp_fastopen_create_child(struct sock *sk,
 	struct sock *child;
 	bool own_req;
 
-	child = inet_csk(sk)->icsk_af_ops->syn_recv_sock(sk, skb, req, NULL,
+	child = inet_csk_syn_recv_sock(inet_csk(sk)->icsk_af_ops, sk, skb, req, NULL,
 							 NULL, &own_req, NULL);
 	if (!child)
 		return NULL;

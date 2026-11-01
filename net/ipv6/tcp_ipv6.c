@@ -1188,7 +1188,7 @@ static void tcp_v6_restore_cb(struct sk_buff *skb)
 		sizeof(struct inet6_skb_parm));
 }
 
-/* Called from tcp_v4_syn_recv_sock() for v6_mapped children. */
+/* Called from tcp_v4_syn_recv_sock_ext() for v6_mapped children. */
 static void tcp_v6_mapped_child_init(struct sock *newsk, const struct sock *sk)
 {
 	struct inet_sock *newinet = inet_sk(newsk);
@@ -1214,7 +1214,7 @@ static void tcp_v6_mapped_child_init(struct sock *newsk, const struct sock *sk)
 	newnp->pktoptions  = NULL;
 	newnp->opt	   = NULL;
 
-	/* tcp_v4_syn_recv_sock() has initialized newinet->mc_{index,ttl} */
+	/* tcp_v4_syn_recv_sock_ext() has initialized newinet->mc_{index,ttl} */
 	newnp->mcast_oif   = newinet->mc_index;
 	newnp->mcast_hops  = newinet->mc_ttl;
 
@@ -1223,7 +1223,7 @@ static void tcp_v6_mapped_child_init(struct sock *newsk, const struct sock *sk)
 		newnp->flow_label = 0;
 }
 
-static struct sock *tcp_v6_syn_recv_sock(const struct sock *sk, struct sk_buff *skb,
+static struct sock *tcp_v6_syn_recv_sock_ext(const struct sock *sk, struct sk_buff *skb,
 					 struct request_sock *req,
 					 struct dst_entry *dst,
 					 struct request_sock *req_unhash,
@@ -1246,7 +1246,7 @@ static struct sock *tcp_v6_syn_recv_sock(const struct sock *sk, struct sk_buff *
 	struct flowi6 fl6;
 
 	if (skb->protocol == htons(ETH_P_IP))
-		return tcp_v4_syn_recv_sock(sk, skb, req, dst,
+		return tcp_v4_syn_recv_sock_ext(sk, skb, req, dst,
 					    req_unhash, own_req,
 					    tcp_v6_mapped_child_init);
 	ireq = inet_rsk(req);
@@ -1397,6 +1397,13 @@ out_nonewsk:
 out:
 	tcp_listendrop(sk);
 	return NULL;
+}
+
+static struct sock *tcp_v6_syn_recv_sock(const struct sock *sk, struct sk_buff *skb,
+		struct request_sock *req, struct dst_entry *dst,
+		struct request_sock *req_unhash, bool *own_req)
+{
+	return tcp_v6_syn_recv_sock_ext(sk, skb, req, dst, req_unhash, own_req, NULL);
 }
 
 INDIRECT_CALLABLE_DECLARE(struct dst_entry *ipv4_dst_check(struct dst_entry *,
@@ -1877,6 +1884,7 @@ const struct inet_connection_sock_af_ops ipv6_specific = {
 	.sk_rx_dst_set	   = inet6_sk_rx_dst_set,
 	.conn_request	   = tcp_v6_conn_request,
 	.syn_recv_sock	   = tcp_v6_syn_recv_sock,
+	.syn_recv_sock_ext = tcp_v6_syn_recv_sock_ext,
 	.net_header_len	   = sizeof(struct ipv6hdr),
 	.net_frag_header_len = sizeof(struct frag_hdr),
 	.setsockopt	   = ipv6_setsockopt,
@@ -1904,6 +1912,7 @@ static const struct inet_connection_sock_af_ops ipv6_mapped = {
 	.sk_rx_dst_set	   = inet_sk_rx_dst_set,
 	.conn_request	   = tcp_v6_conn_request,
 	.syn_recv_sock	   = tcp_v6_syn_recv_sock,
+	.syn_recv_sock_ext = tcp_v6_syn_recv_sock_ext,
 	.net_header_len	   = sizeof(struct iphdr),
 	.setsockopt	   = ipv6_setsockopt,
 	.getsockopt	   = ipv6_getsockopt,
@@ -1998,9 +2007,9 @@ static void get_tcp6_sock(struct seq_file *seq, struct sock *sp, int i)
 	} else if (icsk->icsk_pending == ICSK_TIME_PROBE0) {
 		timer_active	= 4;
 		timer_expires	= icsk->icsk_timeout;
-	} else if (timer_pending(&icsk->icsk_keepalive_timer)) {
+	} else if (timer_pending(&sp->sk_timer)) {
 		timer_active	= 2;
-		timer_expires	= icsk->icsk_keepalive_timer.expires;
+		timer_expires	= sp->sk_timer.expires;
 	} else {
 		timer_active	= 0;
 		timer_expires = jiffies;

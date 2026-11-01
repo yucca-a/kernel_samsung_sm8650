@@ -117,7 +117,6 @@ struct Qdisc {
 	struct qdisc_skb_head	q;
 	struct gnet_stats_basic_sync bstats;
 	struct gnet_stats_queue	qstats;
-	int                     owner;
 	unsigned long		state;
 	unsigned long		state2; /* must be written under qdisc spinlock */
 	struct Qdisc            *next_sched;
@@ -128,7 +127,7 @@ struct Qdisc {
 
 	struct rcu_head		rcu;
 	netdevice_tracker	dev_tracker;
-	ANDROID_KABI_USE(1, int depth);
+	ANDROID_KABI_USE2(1, int depth, int owner);
 
 	/* private data */
 	long privdata[] ____cacheline_aligned;
@@ -382,10 +381,6 @@ struct tcf_proto_ops {
 						struct nlattr **tca,
 						struct netlink_ext_ack *extack);
 	void			(*tmplt_destroy)(void *tmplt_priv);
-	void			(*tmplt_reoffload)(struct tcf_chain *chain,
-						   bool add,
-						   flow_setup_cb_t *cb,
-						   void *cb_priv);
 
 	/* rtnetlink specific */
 	int			(*dump)(struct net*, struct tcf_proto*, void *,
@@ -402,6 +397,24 @@ struct tcf_proto_ops {
 	struct module		*owner;
 	int			flags;
 };
+
+/* Explicitly opted-in extension; legacy module ops retain their exact size. */
+#define TCF_PROTO_OPS_TMPLT_EXT BIT(30)
+typedef void (*tcf_tmplt_reoffload_t)(struct tcf_chain *, bool,
+				    flow_setup_cb_t *, void *);
+struct tcf_proto_ops_ext {
+	struct tcf_proto_ops ops;
+	tcf_tmplt_reoffload_t tmplt_reoffload;
+};
+
+static inline tcf_tmplt_reoffload_t
+ tcf_tmplt_reoffload(const struct tcf_proto_ops *ops)
+{
+	if (!(ops->flags & TCF_PROTO_OPS_TMPLT_EXT))
+		return NULL;
+	return container_of(ops, struct tcf_proto_ops_ext, ops)->tmplt_reoffload;
+}
+
 
 /* Classifiers setting TCF_PROTO_OPS_DOIT_UNLOCKED in tcf_proto_ops->flags
  * are expected to implement tcf_proto_ops->delete_empty(), otherwise race
@@ -432,8 +445,10 @@ struct tcf_proto {
 	 */
 	spinlock_t		lock;
 	bool			deleting;
+#ifndef __GENKSYMS__
 	bool			counted;
 	bool			usesw;
+#endif
 	refcount_t		refcnt;
 	struct rcu_head		rcu;
 	struct hlist_node	destroy_ht_node;
@@ -482,7 +497,6 @@ struct tcf_block {
 	struct flow_block flow_block;
 	struct list_head owner_list;
 	bool keep_dst;
-	atomic_t useswcnt;
 	atomic_t offloadcnt; /* Number of oddloaded filters */
 	unsigned int nooffloaddevcnt; /* Number of devs unable to do offload */
 	unsigned int lockeddevcnt; /* Number of devs that require rtnl lock. */
@@ -494,6 +508,15 @@ struct tcf_block {
 	DECLARE_HASHTABLE(proto_destroy_ht, 7);
 	struct mutex proto_destroy_lock; /* Lock for proto_destroy hashtable. */
 };
+
+/* Only the classifier core allocates blocks; preserve the public prefix. */
+struct tcf_block_storage {
+	struct tcf_block block;
+	atomic_t useswcnt;
+};
+#define tcf_block_useswcnt(b) \
+	(container_of(b, struct tcf_block_storage, block)->useswcnt)
+
 
 static inline bool lockdep_tcf_chain_is_locked(struct tcf_chain *chain)
 {

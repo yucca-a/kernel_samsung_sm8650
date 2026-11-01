@@ -1783,6 +1783,7 @@ enum netdev_ml_priv_type {
 	ML_PRIV_CAN,
 };
 
+#ifndef __GENKSYMS__
 enum netdev_reg_state {
 	NETREG_UNINITIALIZED = 0,
 	NETREG_REGISTERED,	/* completed register_netdevice */
@@ -1791,6 +1792,7 @@ enum netdev_reg_state {
 	NETREG_RELEASED,	/* called free_netdev */
 	NETREG_DUMMY,		/* dummy device for NAPI poll */
 };
+#endif
 
 /**
  *	struct net_device - The DEVICE structure.
@@ -2300,8 +2302,6 @@ struct net_device {
 	/* These may be needed for future network-power-down code. */
 	struct timer_list	watchdog_timer;
 	int			watchdog_timeo;
-	spinlock_t		watchdog_lock;
-	bool			watchdog_ref_held;
 
 	u32                     proto_down_reason;
 
@@ -2316,7 +2316,17 @@ struct net_device {
 
 	struct list_head	link_watch_list;
 
+#ifdef __GENKSYMS__
+	enum { NETREG_UNINITIALIZED=0,
+	       NETREG_REGISTERED,	/* completed register_netdevice */
+	       NETREG_UNREGISTERING,	/* called unregister_netdevice */
+	       NETREG_UNREGISTERED,	/* completed unregister todo */
+	       NETREG_RELEASED,		/* called free_netdev */
+	       NETREG_DUMMY,		/* dummy device for NAPI poll */
+	} reg_state:8;
+#else
 	u8 reg_state;
+#endif
 
 	bool dismantle;
 
@@ -2413,7 +2423,7 @@ struct net_device {
 	netdevice_tracker	dev_registered_tracker;
 	struct rtnl_hw_stats64	*offload_xstats_l3;
 
-	ANDROID_KABI_RESERVE(1);
+	ANDROID_KABI_USE2(1, spinlock_t watchdog_lock, bool watchdog_ref_held);
 	ANDROID_KABI_RESERVE(2);
 	ANDROID_KABI_RESERVE(3);
 	ANDROID_KABI_RESERVE(4);

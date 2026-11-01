@@ -354,7 +354,7 @@ EXPORT_SYMBOL_GPL(trace_seq_path);
  * @cnt: The amount to copy
  *
  * Copies the sequence buffer into the userspace memory pointed to
- * by @ubuf. It starts from the last read position (@s->readpos)
+ * by @ubuf. It starts from the last read position (@s->seq.readpos)
  * and writes up to @cnt characters or till it reaches the end of
  * the content in the buffer (@s->len), which ever comes first.
  *
@@ -363,7 +363,7 @@ EXPORT_SYMBOL_GPL(trace_seq_path);
  *
  * On failure it returns -EBUSY if all of the content in the
  * sequence has been already read, which includes nothing in the
- * sequence (@s->len == @s->readpos).
+ * sequence (@s->len == @s->seq.readpos).
  *
  * Returns -EFAULT if the copy to userspace fails.
  */
@@ -371,9 +371,9 @@ int trace_seq_to_user(struct trace_seq *s, char __user *ubuf, int cnt)
 {
 	int ret;
 	__trace_seq_init(s);
-	ret = seq_buf_to_user(&s->seq, ubuf, s->readpos, cnt);
+	ret = seq_buf_to_user_at(&s->seq, ubuf, s->seq.readpos, cnt);
 	if (ret > 0)
-		s->readpos += ret;
+		s->seq.readpos += ret;
 	return ret;
 }
 EXPORT_SYMBOL_GPL(trace_seq_to_user);

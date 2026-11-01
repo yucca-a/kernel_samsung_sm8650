@@ -738,6 +738,7 @@ static void blk_free_queue_rcu(struct rcu_head *rcu_head)
 					       rcu_head);
 
 	percpu_ref_exit(&q->q_usage_counter);
+	kfree(q->rq_qos_mutex_ptr);
 	kmem_cache_free(blk_get_queue_kmem_cache(blk_queue_has_srcu(q)), q);
 }
 

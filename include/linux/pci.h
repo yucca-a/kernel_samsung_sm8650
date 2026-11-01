@@ -80,8 +80,15 @@ struct pci_slot {
 	struct pci_bus		*bus;		/* Bus this slot is on */
 	struct list_head	list;		/* Node in list of slots */
 	struct hotplug_slot	*hotplug;	/* Hotplug info (move here) */
-	u16			number;		/* PCI_SLOT(pci_dev->devfn) or PCI_SLOT_PLACEHOLDER */
+#ifdef __GENKSYMS__
+	unsigned char		number;
+#else
+	union {
+		unsigned char number; /* legacy byte, including the old 0xff sentinel */
+		u16 number_full;
+	};
 	unsigned int		per_func_slot:1; /* Allow per function slot */
+#endif
 	struct kobject		kobj;
 };
 
