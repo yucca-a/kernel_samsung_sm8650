@@ -1,7 +1,7 @@
 # SM8650 Linux 6.1.191 LTS integration (2026-11-01)
 
 Status: **local build and scoped vendor ABI validation passed**.
-Promotion target: `codex/build-reliability-netlink-permissions`.
+Merged locally into `codex/build-reliability-netlink-permissions`; published maintenance branch: `main`.
 The integration branch is `codex/lts-6.1.191-candidate`. LKM-only maintenance
 and the pre-existing local feature/build changes are preserved.
 
@@ -48,10 +48,10 @@ in the complete logs; the build is successful, not claimed warning-free.
 
 ## Reproduction and retained evidence
 
-Baseline snapshot: `851a6d9d6185e7e2755860b6d0988a307e7bdb8b`
+Baseline snapshot: `ae7b65e92add57943eede0f5c9ae563654d94754`
 (`refs/codex/lts-merge-20261101/sm8650`), including earlier local LKM work.
 Validated source snapshot: `6f85efe7464fc660369484143484a6670c0f791e`;
-source tree: `24e0b09e89c0481267c66d475be922cf49ef99f2`. Only this report is updated after that build.
+source tree: `24e0b09e89c0481267c66d475be922cf49ef99f2`. That ABI validation predates the README/release metadata update. Release builds are independently rebuilt from the published source commit; see the Release build/ABI manifests.
 
 Artifacts and logs: `/home/yucca/kernels/local-build/lts-merge-20261101`.
 Final build: `sm8650-final-build.json` and `sm8650-final-build.log`.
@@ -77,3 +77,10 @@ python3 build/check_vendor_abi.py BASELINE_OUT CURRENT_OUT \
 Reproduction requires the same feature-cache revisions and toolchain as the
 retained final worktree. The feature-prepared build worktree is separate from
 the clean source committed to the maintenance branch.
+
+## Publication identity
+
+The three unpublished integration commits were re-attributed to `yucca-a`
+using the account-linked GitHub noreply address before publication. Their
+source trees are unchanged. Original validation snapshot IDs remain local
+evidence; the baseline commit above is the corresponding published tree.

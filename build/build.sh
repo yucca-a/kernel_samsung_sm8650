@@ -141,6 +141,7 @@ if [ "${PACK:-0}" = "1" ]; then
   # kernel but expose different ro.product.device codenames; flash by user
   # choice rather than gating on them. Disable the AnyKernel device check.
   ak="$WORK/anykernel.sh"
+  [ ! -f "$ak" ] || sed -i "s/^kernel\.string=.*/kernel.string=SM8650 LKM ${REL} by Yucca_A/" "$ak"
   [ -f "$ak" ] && sed -i 's/^do\.devicecheck=1/do.devicecheck=0/' "$ak"
   [ -f "$ak" ] && echo "    AnyKernel devicecheck: $(grep -m1 '^do.devicecheck=' "$ak")"
   rm -f "$ZIP"
