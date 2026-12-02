@@ -19,7 +19,7 @@ extern void ___free_pages_ok(struct page *page, unsigned int order,
 		int __bitwise fpi_flags, bool skip_hugepage_pool);
 extern void prep_new_page(struct page *page, unsigned int order,
 		gfp_t gfp_flags, unsigned int alloc_flags);
-extern void compact_node_async(void);
+extern void hpp_compact_node_async(void);
 
 struct task_struct *khppd_task;
 
@@ -654,7 +654,7 @@ static void prepare_hugepage_alloc(void)
 		if (!sched_setscheduler(current, SCHED_NORMAL,
 				   &param_normal)) {
 			pr_info("khppd: compact start\n");
-			compact_node_async();
+			hpp_compact_node_async();
 			pr_info("khppd: compact end (%d done)\n",
 					++compact_count);
 

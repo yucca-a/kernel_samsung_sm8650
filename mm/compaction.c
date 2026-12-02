@@ -2792,7 +2792,7 @@ static void __compact_node(int nid, bool sync)
 }
 
 #ifdef CONFIG_HUGEPAGE_POOL
-void compact_node_async(void)
+void hpp_compact_node_async(void)
 {
 	/* hugepage pool and kzerod assumes there is only one node */
 	__compact_node(0, false);
