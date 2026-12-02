@@ -10401,14 +10401,26 @@ static void ufshcd_devres_release(void *host)
 }
 
 /**
+ * ufshcd_dealloc_host - release a host allocated by ufshcd_alloc_host()
+ * @hba: host to release
+ *
+ * Older vendor drivers explicitly put the host on the probe error path.
+ * Consume the registered devres action so device teardown cannot put it twice.
+ */
+void ufshcd_dealloc_host(struct ufs_hba *hba)
+{
+	devm_release_action(hba->dev, ufshcd_devres_release, hba->host);
+}
+EXPORT_SYMBOL_GPL(ufshcd_dealloc_host);
+
+/**
  * ufshcd_alloc_host - allocate Host Bus Adapter (HBA)
  * @dev: pointer to device handle
  * @hba_handle: driver private handle
  * Returns 0 on success, non-zero value on failure
  *
- * NOTE: There is no corresponding ufshcd_dealloc_host() because this function
- * keeps track of its allocations using devres and deallocates everything on
- * device removal automatically.
+ * The host is released on device teardown unless the caller explicitly
+ * releases it first with ufshcd_dealloc_host().
  */
 int ufshcd_alloc_host(struct device *dev, struct ufs_hba **hba_handle)
 {

@@ -217,3 +217,4 @@ build.sh
 
 # Public unified build entry (override legacy build.sh ignore)
 !/build.sh
+!build/features/**/*.patch
