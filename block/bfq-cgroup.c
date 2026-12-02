@@ -316,12 +316,14 @@ struct bfq_group *bfqq_group(struct bfq_queue *bfqq)
 
 static void bfqg_get(struct bfq_group *bfqg)
 {
-	atomic_inc(&bfqg->ref);
+	bfqg->ref++;
 }
 
 static void bfqg_put(struct bfq_group *bfqg)
 {
-	if (atomic_dec_and_test(&bfqg->ref))
+	bfqg->ref--;
+
+	if (bfqg->ref == 0)
 		kfree(bfqg);
 }
 
@@ -554,19 +556,12 @@ static void bfq_pd_init(struct blkg_policy_data *pd)
 	bfqg->rq_pos_tree = RB_ROOT;
 }
 
-static void bfqg_release(struct rcu_head *rcu)
+static void bfq_pd_free(struct blkg_policy_data *pd)
 {
-	struct blkg_policy_data *pd =
-		&container_of(rcu, struct bfq_group, rcu_head)->pd;
 	struct bfq_group *bfqg = pd_to_bfqg(pd);
 
 	bfqg_stats_exit(&bfqg->stats);
 	bfqg_put(bfqg);
-}
-
-static void bfq_pd_free(struct blkg_policy_data *pd)
-{
-	call_rcu(&pd_to_bfqg(pd)->rcu_head, bfqg_release);
 }
 
 static void bfq_pd_reset_stats(struct blkg_policy_data *pd)

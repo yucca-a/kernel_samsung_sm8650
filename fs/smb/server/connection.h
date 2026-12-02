@@ -27,7 +27,6 @@ enum {
 	KSMBD_SESS_EXITING,
 	KSMBD_SESS_NEED_RECONNECT,
 	KSMBD_SESS_NEED_NEGOTIATE,
-	KSMBD_SESS_NEED_SETUP,
 	KSMBD_SESS_RELEASING
 };
 
@@ -114,7 +113,6 @@ struct ksmbd_conn {
 	__le16				signing_algorithm;
 	bool				binding;
 	atomic_t			refcnt;
-	atomic_t			mux_smb_requests;
 };
 
 struct ksmbd_conn_ops {
@@ -177,8 +175,6 @@ int ksmbd_conn_transport_init(void);
 void ksmbd_conn_transport_destroy(void);
 void ksmbd_conn_lock(struct ksmbd_conn *conn);
 void ksmbd_conn_unlock(struct ksmbd_conn *conn);
-void ksmbd_conn_r_count_inc(struct ksmbd_conn *conn);
-void ksmbd_conn_r_count_dec(struct ksmbd_conn *conn);
 
 /*
  * WARNING
@@ -199,11 +195,6 @@ static inline bool ksmbd_conn_good(struct ksmbd_conn *conn)
 static inline bool ksmbd_conn_need_negotiate(struct ksmbd_conn *conn)
 {
 	return READ_ONCE(conn->status) == KSMBD_SESS_NEED_NEGOTIATE;
-}
-
-static inline bool ksmbd_conn_need_setup(struct ksmbd_conn *conn)
-{
-	return READ_ONCE(conn->status) == KSMBD_SESS_NEED_SETUP;
 }
 
 static inline bool ksmbd_conn_need_reconnect(struct ksmbd_conn *conn)
@@ -234,11 +225,6 @@ static inline void ksmbd_conn_set_good(struct ksmbd_conn *conn)
 static inline void ksmbd_conn_set_need_negotiate(struct ksmbd_conn *conn)
 {
 	WRITE_ONCE(conn->status, KSMBD_SESS_NEED_NEGOTIATE);
-}
-
-static inline void ksmbd_conn_set_need_setup(struct ksmbd_conn *conn)
-{
-	WRITE_ONCE(conn->status, KSMBD_SESS_NEED_SETUP);
 }
 
 static inline void ksmbd_conn_set_need_reconnect(struct ksmbd_conn *conn)

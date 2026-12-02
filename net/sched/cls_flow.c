@@ -436,7 +436,7 @@ static int flow_change(struct net *net, struct sk_buff *in_skb,
 			return -EOPNOTSUPP;
 	}
 
-	fnew = kzalloc(sizeof(*fnew), GFP_KERNEL_ACCOUNT);
+	fnew = kzalloc(sizeof(*fnew), GFP_KERNEL);
 	if (!fnew)
 		return -ENOBUFS;
 

@@ -195,8 +195,7 @@ static int qnx4_fill_super(struct super_block *s, void *data, int silent)
 		return -ENOMEM;
 	s->s_fs_info = qs;
 
-	if (!sb_set_blocksize(s, QNX4_BLOCK_SIZE))
-		return -EINVAL;
+	sb_set_blocksize(s, QNX4_BLOCK_SIZE);
 
 	s->s_op = &qnx4_sops;
 	s->s_magic = QNX4_SUPER_MAGIC;

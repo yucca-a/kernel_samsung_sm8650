@@ -524,8 +524,7 @@ static int jfs_fill_super(struct super_block *sb, void *data, int silent)
 	/*
 	 * Initialize blocksize to 4K.
 	 */
-	if (!sb_set_blocksize(sb, PSIZE))
-		goto out_unload;
+	sb_set_blocksize(sb, PSIZE);
 
 	/*
 	 * Set method vectors.

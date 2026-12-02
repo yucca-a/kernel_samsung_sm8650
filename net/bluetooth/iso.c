@@ -49,11 +49,6 @@ static void iso_sock_kill(struct sock *sk);
 #define BASE_MAX_LENGTH (HCI_MAX_PER_AD_LENGTH - EIR_SERVICE_DATA_LENGTH)
 #define EIR_BAA_SERVICE_UUID	0x1851
 
-/* iso_pinfo flags values */
-enum {
-	BT_SK_CONNECTING,
-};
-
 struct iso_pinfo {
 	struct bt_sock		bt;
 	bdaddr_t		src;
@@ -64,7 +59,7 @@ struct iso_pinfo {
 	__u8			bc_num_bis;
 	__u8			bc_bis[ISO_MAX_NUM_BIS];
 	__u16			sync_handle;
-	unsigned long		flags;
+	__u32			flags;
 	struct bt_iso_qos	qos;
 	__u8			base_len;
 	__u8			base[BASE_MAX_LENGTH];
@@ -230,9 +225,6 @@ static int __iso_chan_add(struct iso_conn *conn, struct sock *sk,
 		return -EBUSY;
 	}
 
-	if (iso_pi(sk)->conn)
-		return -EISCONN;
-
 	iso_pi(sk)->conn = conn;
 	conn->sk = sk;
 
@@ -267,29 +259,16 @@ static int iso_connect_bis(struct sock *sk)
 	struct iso_conn *conn;
 	struct hci_conn *hcon;
 	struct hci_dev  *hdev;
-	bdaddr_t src, dst;
-	u8 src_type;
 	int err;
 
-	lock_sock(sk);
-	bacpy(&src, &iso_pi(sk)->src);
-	bacpy(&dst, &iso_pi(sk)->dst);
-	src_type = iso_pi(sk)->src_type;
-	release_sock(sk);
+	BT_DBG("%pMR", &iso_pi(sk)->src);
 
-	BT_DBG("%pMR", &src);
-
-	hdev = hci_get_route(&dst, &src, src_type);
+	hdev = hci_get_route(&iso_pi(sk)->dst, &iso_pi(sk)->src,
+			     iso_pi(sk)->src_type);
 	if (!hdev)
 		return -EHOSTUNREACH;
 
 	hci_dev_lock(hdev);
-	lock_sock(sk);
-
-	if (iso_pi(sk)->conn) {
-		err = -EISCONN;
-		goto unlock;
-	}
 
 	if (!bis_capable(hdev)) {
 		err = -EOPNOTSUPP;
@@ -317,9 +296,13 @@ static int iso_connect_bis(struct sock *sk)
 		goto unlock;
 	}
 
+	lock_sock(sk);
+
 	err = iso_chan_add(conn, sk, NULL);
-	if (err)
+	if (err) {
+		release_sock(sk);
 		goto unlock;
+	}
 
 	/* Update source addr of the socket */
 	bacpy(&iso_pi(sk)->src, &hcon->src);
@@ -332,8 +315,9 @@ static int iso_connect_bis(struct sock *sk)
 		iso_sock_set_timer(sk, sk->sk_sndtimeo);
 	}
 
-unlock:
 	release_sock(sk);
+
+unlock:
 	hci_dev_unlock(hdev);
 	hci_dev_put(hdev);
 	return err;
@@ -344,24 +328,16 @@ static int iso_connect_cis(struct sock *sk)
 	struct iso_conn *conn;
 	struct hci_conn *hcon;
 	struct hci_dev  *hdev;
-	bdaddr_t src, dst;
-	u8 src_type;
 	int err;
 
-	lock_sock(sk);
-	bacpy(&src, &iso_pi(sk)->src);
-	bacpy(&dst, &iso_pi(sk)->dst);
-	src_type = iso_pi(sk)->src_type;
-	release_sock(sk);
+	BT_DBG("%pMR -> %pMR", &iso_pi(sk)->src, &iso_pi(sk)->dst);
 
-	BT_DBG("%pMR -> %pMR", &src, &dst);
-
-	hdev = hci_get_route(&dst, &src, src_type);
+	hdev = hci_get_route(&iso_pi(sk)->dst, &iso_pi(sk)->src,
+			     iso_pi(sk)->src_type);
 	if (!hdev)
 		return -EHOSTUNREACH;
 
 	hci_dev_lock(hdev);
-	lock_sock(sk);
 
 	if (!cis_central_capable(hdev)) {
 		err = -EOPNOTSUPP;
@@ -393,13 +369,6 @@ static int iso_connect_cis(struct sock *sk)
 		}
 	}
 
-	/* The socket lock keeps the current attachment and its hcon stable. */
-	if (iso_pi(sk)->conn && iso_pi(sk)->conn->hcon != hcon) {
-		hci_conn_drop(hcon);
-		err = -EISCONN;
-		goto unlock;
-	}
-
 	conn = iso_conn_add(hcon);
 	if (!conn) {
 		hci_conn_drop(hcon);
@@ -407,9 +376,13 @@ static int iso_connect_cis(struct sock *sk)
 		goto unlock;
 	}
 
+	lock_sock(sk);
+
 	err = iso_chan_add(conn, sk, NULL);
-	if (err)
+	if (err) {
+		release_sock(sk);
 		goto unlock;
+	}
 
 	/* Update source addr of the socket */
 	bacpy(&iso_pi(sk)->src, &hcon->src);
@@ -425,8 +398,9 @@ static int iso_connect_cis(struct sock *sk)
 		iso_sock_set_timer(sk, sk->sk_sndtimeo);
 	}
 
-unlock:
 	release_sock(sk);
+
+unlock:
 	hci_dev_unlock(hdev);
 	hci_dev_put(hdev);
 	return err;
@@ -873,26 +847,17 @@ static int iso_sock_connect(struct socket *sock, struct sockaddr *addr,
 	    addr->sa_family != AF_BLUETOOTH)
 		return -EINVAL;
 
-	lock_sock(sk);
+	if (sk->sk_state != BT_OPEN && sk->sk_state != BT_BOUND)
+		return -EBADFD;
 
-	if ((sk->sk_state != BT_OPEN && sk->sk_state != BT_BOUND) ||
-	    test_bit(BT_SK_CONNECTING, &iso_pi(sk)->flags)) {
-		err = -EBADFD;
-		goto done;
-	}
-
-	if (sk->sk_type != SOCK_SEQPACKET) {
-		err = -EINVAL;
-		goto done;
-	}
+	if (sk->sk_type != SOCK_SEQPACKET)
+		return -EINVAL;
 
 	/* Check if the address type is of LE type */
-	if (!bdaddr_type_is_le(sa->iso_bdaddr_type)) {
-		err = -EINVAL;
-		goto done;
-	}
+	if (!bdaddr_type_is_le(sa->iso_bdaddr_type))
+		return -EINVAL;
 
-	set_bit(BT_SK_CONNECTING, &iso_pi(sk)->flags);
+	lock_sock(sk);
 
 	bacpy(&iso_pi(sk)->dst, &sa->iso_bdaddr);
 	iso_pi(sk)->dst_type = sa->iso_bdaddr_type;
@@ -904,18 +869,16 @@ static int iso_sock_connect(struct socket *sock, struct sockaddr *addr,
 	else
 		err = iso_connect_bis(sk);
 
-	lock_sock(sk);
-
-	clear_bit(BT_SK_CONNECTING, &iso_pi(sk)->flags);
 	if (err)
-		goto done;
+		return err;
+
+	lock_sock(sk);
 
 	if (!test_bit(BT_SK_DEFER_SETUP, &bt_sk(sk)->flags)) {
 		err = bt_sock_wait_state(sk, BT_CONNECTED,
 					 sock_sndtimeo(sk, flags & O_NONBLOCK));
 	}
 
-done:
 	release_sock(sk);
 	return err;
 }
@@ -1080,7 +1043,6 @@ static int iso_sock_getname(struct socket *sock, struct sockaddr *addr,
 
 	BT_DBG("sock %p, sk %p", sock, sk);
 
-	memset(sa, 0, sizeof(struct sockaddr_iso));
 	addr->sa_family = AF_BLUETOOTH;
 
 	if (peer) {
@@ -1118,7 +1080,7 @@ static int iso_sock_sendmsg(struct socket *sock, struct msghdr *msg,
 		return -ENOTCONN;
 	}
 
-	mtu = iso_pi(sk)->conn->hcon->mtu;
+	mtu = iso_pi(sk)->conn->hcon->hdev->iso_mtu;
 
 	release_sock(sk);
 
@@ -1464,11 +1426,14 @@ static void iso_sock_ready(struct sock *sk)
 {
 	BT_DBG("sk %p", sk);
 
-	lockdep_assert(lockdep_sock_is_held(sk));
+	if (!sk)
+		return;
 
+	lock_sock(sk);
 	iso_sock_clear_timer(sk);
 	sk->sk_state = BT_CONNECTED;
 	sk->sk_state_change(sk);
+	release_sock(sk);
 }
 
 struct iso_list_data {
@@ -1486,32 +1451,14 @@ static bool iso_match_big(struct sock *sk, void *data)
 static void iso_conn_ready(struct iso_conn *conn)
 {
 	struct sock *parent;
-	struct sock *sk;
+	struct sock *sk = conn->sk;
 	struct hci_ev_le_big_sync_estabilished *ev;
 	struct hci_conn *hcon;
 
 	BT_DBG("conn %p", conn);
 
-	iso_conn_lock(conn);
-	sk = iso_sock_hold(conn);
-	iso_conn_unlock(conn);
-
 	if (sk) {
-		lock_sock(sk);
-
-		/* conn->sk may have become NULL if racing with sk close, but
-		 * due to held hdev->lock, it can't become different sk.
-		 */
-		if (!conn->sk) {
-			release_sock(sk);
-			sock_put(sk);
-			return;
-		}
-
-		iso_sock_ready(sk);
-
-		release_sock(sk);
-		sock_put(sk);
+		iso_sock_ready(conn->sk);
 	} else {
 		hcon = conn->hcon;
 		if (!hcon)
@@ -1531,14 +1478,6 @@ static void iso_conn_ready(struct iso_conn *conn)
 			return;
 
 		lock_sock(parent);
-
-		/* The listener may have been closed concurrently. */
-		if (parent->sk_state != BT_LISTEN ||
-		    sock_flag(parent, SOCK_ZAPPED)) {
-			release_sock(parent);
-			sock_put(parent);
-			return;
-		}
 
 		sk = iso_sock_alloc(sock_net(parent), NULL,
 				    BTPROTO_ISO, GFP_ATOMIC, 0);
@@ -1755,7 +1694,7 @@ void iso_recv(struct hci_conn *hcon, struct sk_buff *skb, u16 flags)
 	switch (pb) {
 	case ISO_START:
 	case ISO_SINGLE:
-		if (conn->rx_skb || conn->rx_len) {
+		if (conn->rx_len) {
 			BT_ERR("Unexpected start frame (len %d)", skb->len);
 			kfree_skb(conn->rx_skb);
 			conn->rx_skb = NULL;
@@ -1820,14 +1759,12 @@ void iso_recv(struct hci_conn *hcon, struct sk_buff *skb, u16 flags)
 		break;
 
 	case ISO_CONT:
-	case ISO_END:
-		BT_DBG("%s: frag len %d (expecting %d)",
-		       (pb == ISO_END) ? "End" : "Cont", skb->len,
+		BT_DBG("Cont: frag len %d (expecting %d)", skb->len,
 		       conn->rx_len);
 
-		if (!conn->rx_skb) {
-			BT_ERR("Unexpected ISO %s frame (len %d)",
-			       (pb == ISO_END) ? "End" : "Cont", skb->len);
+		if (!conn->rx_len) {
+			BT_ERR("Unexpected continuation frame (len %d)",
+			       skb->len);
 			goto drop;
 		}
 
@@ -1843,9 +1780,17 @@ void iso_recv(struct hci_conn *hcon, struct sk_buff *skb, u16 flags)
 		skb_copy_from_linear_data(skb, skb_put(conn->rx_skb, skb->len),
 					  skb->len);
 		conn->rx_len -= skb->len;
+		break;
 
-		if (pb == ISO_CONT)
-			break;
+	case ISO_END:
+		if (!conn->rx_len) {
+			BT_ERR("Unexpected end frame (len %d)", skb->len);
+			goto drop;
+		}
+
+		skb_copy_from_linear_data(skb, skb_put(conn->rx_skb, skb->len),
+					  skb->len);
+		conn->rx_len -= skb->len;
 
 		if (!conn->rx_len) {
 			struct sk_buff *rx_skb = conn->rx_skb;
@@ -1856,13 +1801,6 @@ void iso_recv(struct hci_conn *hcon, struct sk_buff *skb, u16 flags)
 			 */
 			conn->rx_skb = NULL;
 			iso_recv_frame(conn, rx_skb);
-		} else {
-			BT_ERR("ISO fragment incomplete (len %d, expected %d)",
-			       skb->len, conn->rx_len);
-			kfree_skb(conn->rx_skb);
-			conn->rx_skb = NULL;
-			conn->rx_len = 0;
-			goto drop;
 		}
 		break;
 	}

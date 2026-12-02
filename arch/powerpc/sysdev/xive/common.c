@@ -1270,19 +1270,15 @@ noinstr static void xive_cleanup_cpu_ipi(unsigned int cpu, struct xive_cpu *xc)
 	xive_ops->put_ipi(cpu, xc);
 }
 
-int __init xive_smp_probe(void)
+void __init xive_smp_probe(void)
 {
-	int ret;
-
 	smp_ops->cause_ipi = xive_cause_ipi;
 
 	/* Register the IPI */
-	ret = xive_init_ipis();
-	if (ret < 0)
-		return ret;
+	xive_init_ipis();
 
 	/* Allocate and setup IPI for the boot CPU */
-	return xive_setup_cpu_ipi(smp_processor_id());
+	xive_setup_cpu_ipi(smp_processor_id());
 }
 
 #endif /* CONFIG_SMP */

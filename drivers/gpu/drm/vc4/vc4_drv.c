@@ -352,11 +352,8 @@ static int vc4_drm_bind(struct device *dev)
 	}
 
 	ret = drm_aperture_remove_framebuffers(false, driver);
-	if (ret) {
-		if (firmware)
-			rpi_firmware_put(firmware);
+	if (ret)
 		return ret;
-	}
 
 	if (firmware) {
 		ret = rpi_firmware_property(firmware,

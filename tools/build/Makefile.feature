@@ -107,8 +107,7 @@ FEATURE_TESTS_EXTRA :=                  \
          libbpf-bpf_create_map		\
          libpfm4                        \
          libdebuginfod			\
-         clang-bpf-co-re		\
-         bpftool-skeletons
+         clang-bpf-co-re
 
 
 FEATURE_TESTS ?= $(FEATURE_TESTS_BASIC)

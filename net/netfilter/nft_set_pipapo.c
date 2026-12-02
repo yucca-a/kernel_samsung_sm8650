@@ -1260,13 +1260,13 @@ static struct nft_pipapo_match *pipapo_maybe_clone(const struct nft_set *set)
  * @net:	Network namespace
  * @set:	nftables API set representation
  * @elem:	nftables API element representation containing key data
- * @elem_priv:	Filled with pointer to opaque set element
+ * @ext2:	Filled with pointer to &struct nft_set_ext in inserted element
  *
  * Return: 0 on success, error pointer on failure.
  */
 static int nft_pipapo_insert(const struct net *net, const struct nft_set *set,
 			     const struct nft_set_elem *elem,
-			     void **elem_priv)
+			     struct nft_set_ext **ext2)
 {
 	const struct nft_set_ext *ext = nft_set_elem_ext(set, elem->priv);
 	union nft_pipapo_map_bucket rulemap[NFT_PIPAPO_MAX_FIELDS];
@@ -1301,7 +1301,7 @@ static int nft_pipapo_insert(const struct net *net, const struct nft_set *set,
 
 		if (!memcmp(start, dup_key->data, sizeof(*dup_key->data)) &&
 		    !memcmp(end, dup_end->data, sizeof(*dup_end->data))) {
-			*elem_priv = dup;
+			*ext2 = &dup->ext;
 			return -EEXIST;
 		}
 
@@ -1317,7 +1317,7 @@ static int nft_pipapo_insert(const struct net *net, const struct nft_set *set,
 	if (PTR_ERR(dup) != -ENOENT) {
 		if (IS_ERR(dup))
 			return PTR_ERR(dup);
-		*elem_priv = dup;
+		*ext2 = &dup->ext;
 		return -ENOTEMPTY;
 	}
 
@@ -1379,7 +1379,7 @@ static int nft_pipapo_insert(const struct net *net, const struct nft_set *set,
 		put_cpu_ptr(m->scratch);
 	}
 
-	*elem_priv = e;
+	*ext2 = &e->ext;
 
 	pipapo_map(m, rulemap, e);
 
@@ -1466,7 +1466,7 @@ static struct nft_pipapo_match *pipapo_clone(struct nft_pipapo_match *old)
 				goto out_mt;
 
 			dst->mt = kvmalloc_array(src->rules, sizeof(*src->mt),
-						 GFP_KERNEL_ACCOUNT);
+						 GFP_KERNEL);
 			if (!dst->mt)
 				goto out_mt;
 
@@ -2200,20 +2200,13 @@ static void nft_pipapo_walk(const struct nft_ctx *ctx, struct nft_set *set,
 	const struct nft_pipapo_match *m;
 
 	switch (iter->type) {
-	case NFT_ITER_UPDATE_CLONE:
+	case NFT_ITER_UPDATE:
 		m = pipapo_maybe_clone(set);
 		if (!m) {
 			iter->err = -ENOMEM;
 			return;
 		}
-		nft_pipapo_do_walk(ctx, set, m, iter);
-		break;
-	case NFT_ITER_UPDATE:
-		if (priv->clone)
-			m = priv->clone;
-		else
-			m = rcu_dereference_protected(priv->match,
-						      nft_pipapo_transaction_mutex_held(set));
+
 		nft_pipapo_do_walk(ctx, set, m, iter);
 		break;
 	case NFT_ITER_READ:
@@ -2393,9 +2386,6 @@ static void nft_pipapo_destroy(const struct nft_ctx *ctx,
 	m = rcu_dereference_protected(priv->match, true);
 	if (m) {
 		rcu_barrier();
-
-		if (!priv->clone)
-			nft_set_pipapo_match_destroy(ctx, set, m);
 
 		for_each_possible_cpu(cpu)
 			pipapo_free_scratch(m, cpu);

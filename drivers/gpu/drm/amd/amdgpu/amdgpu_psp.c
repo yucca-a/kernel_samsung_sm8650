@@ -737,11 +737,7 @@ static int psp_load_toc(struct psp_context *psp,
 	struct psp_gfx_cmd_resp *cmd = acquire_psp_cmd_buf(psp);
 
 	/* Copy toc to psp firmware private buffer */
-	ret = psp_copy_fw(psp, psp->toc.start_addr, psp->toc.size_bytes);
-	if (ret) {
-		release_psp_cmd_buf(psp);
-		return ret;
-	}
+	psp_copy_fw(psp, psp->toc.start_addr, psp->toc.size_bytes);
 
 	psp_prep_load_toc_cmd_buf(cmd, psp->fw_pri_mc_addr, psp->toc.size_bytes);
 
@@ -962,11 +958,8 @@ static int psp_rl_load(struct amdgpu_device *adev)
 
 	cmd = acquire_psp_cmd_buf(psp);
 
-	ret = psp_copy_fw(psp, psp->rl.start_addr, psp->rl.size_bytes);
-	if (ret) {
-		release_psp_cmd_buf(psp);
-		return ret;
-	}
+	memset(psp->fw_pri_buf, 0, PSP_1_MEG);
+	memcpy(psp->fw_pri_buf, psp->rl.start_addr, psp->rl.size_bytes);
 
 	cmd->cmd_id = GFX_CMD_ID_LOAD_IP_FW;
 	cmd->cmd.cmd_load_ip_fw.fw_phy_addr_lo = lower_32_bits(psp->fw_pri_mc_addr);
@@ -1173,12 +1166,8 @@ int psp_ta_load(struct psp_context *psp, struct ta_context *context)
 
 	cmd = acquire_psp_cmd_buf(psp);
 
-	ret = psp_copy_fw(psp, context->bin_desc.start_addr,
-			  context->bin_desc.size_bytes);
-	if (ret) {
-		release_psp_cmd_buf(psp);
-		return ret;
-	}
+	psp_copy_fw(psp, context->bin_desc.start_addr,
+		    context->bin_desc.size_bytes);
 
 	psp_prep_ta_load_cmd_buf(cmd, psp->fw_pri_mc_addr, context);
 
@@ -3519,24 +3508,17 @@ fail:
 	return count;
 }
 
-int psp_copy_fw(struct psp_context *psp, uint8_t *start_addr, uint32_t bin_size)
+void psp_copy_fw(struct psp_context *psp, uint8_t *start_addr, uint32_t bin_size)
 {
 	int idx;
 
 	if (!drm_dev_enter(adev_to_drm(psp->adev), &idx))
-		return -ENODEV;
-
-	if (!bin_size || bin_size > PSP_1_MEG) {
-		dev_err(psp->adev->dev, "PSP firmware is invalid\n");
-		drm_dev_exit(idx);
-		return -EINVAL;
-	}
+		return;
 
 	memset(psp->fw_pri_buf, 0, PSP_1_MEG);
 	memcpy(psp->fw_pri_buf, start_addr, bin_size);
 
 	drm_dev_exit(idx);
-	return 0;
 }
 
 static DEVICE_ATTR(usbc_pd_fw, 0644,
@@ -3632,13 +3614,6 @@ rel_buf:
 	return 0;
 }
 
-static const struct bin_attribute psp_vbflash_bin_attr = {
-	.attr = {.name = "psp_vbflash", .mode = 0660},
-	.size = AMD_VBIOS_FILE_MAX_SIZE_B,
-	.write = amdgpu_psp_vbflash_write,
-	.read = amdgpu_psp_vbflash_read,
-};
-
 static ssize_t amdgpu_psp_vbflash_status(struct device *dev,
 					 struct device_attribute *attr,
 					 char *buf)
@@ -3655,6 +3630,13 @@ static ssize_t amdgpu_psp_vbflash_status(struct device *dev,
 
 	return sysfs_emit(buf, "0x%x\n", vbflash_status);
 }
+
+static const struct bin_attribute psp_vbflash_bin_attr = {
+	.attr = {.name = "psp_vbflash", .mode = 0660},
+	.size = 0,
+	.write = amdgpu_psp_vbflash_write,
+	.read = amdgpu_psp_vbflash_read,
+};
 
 static DEVICE_ATTR(psp_vbflash_status, 0440, amdgpu_psp_vbflash_status, NULL);
 

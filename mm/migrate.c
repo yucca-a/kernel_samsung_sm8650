@@ -1017,29 +1017,32 @@ out:
 }
 
 /*
- * To record some information during migration, we use unused private
- * field of struct folio of the newly allocated destination folio.
- * This is safe because nobody is using it except us.
+ * To record some information during migration, we use some unused
+ * fields (mapping and private) of struct folio of the newly allocated
+ * destination folio.  This is safe because nobody is using them
+ * except us.
  */
-enum {
-	PAGE_WAS_MAPPED = BIT(0),
+union migration_ptr {
+	struct anon_vma *anon_vma;
+	struct address_space *mapping;
 };
-
 static void __migrate_folio_record(struct folio *dst,
-				   int page_was_mapped,
+				   unsigned long page_was_mapped,
 				   struct anon_vma *anon_vma)
 {
-	dst->private = (void *)anon_vma + page_was_mapped;
+	union migration_ptr ptr = { .anon_vma = anon_vma };
+	dst->mapping = ptr.mapping;
+	dst->private = (void *)page_was_mapped;
 }
 
 static void __migrate_folio_extract(struct folio *dst,
 				   int *page_was_mappedp,
 				   struct anon_vma **anon_vmap)
 {
-	unsigned long private = (unsigned long)dst->private;
-
-	*anon_vmap = (struct anon_vma *)(private & ~PAGE_WAS_MAPPED);
-	*page_was_mappedp = private & PAGE_WAS_MAPPED;
+	union migration_ptr ptr = { .mapping = dst->mapping };
+	*anon_vmap = ptr.anon_vma;
+	*page_was_mappedp = (unsigned long)dst->private;
+	dst->mapping = NULL;
 	dst->private = NULL;
 }
 
@@ -1634,7 +1637,7 @@ split_folio_migration:
 			is_thp = is_large && folio_test_pmd_mappable(folio);
 			nr_pages = folio_nr_pages(folio);
 
-			cond_resched_tasks_rcu_qs();
+			cond_resched();
 
 			rc = migrate_folio_unmap(get_new_page, put_new_page, private,
 						 folio, &dst, pass > 2, mode,

@@ -8101,7 +8101,7 @@ static void __meminit zone_init_internals(struct zone *zone, enum zone_type idx,
  * NOTE: this function is only called during memory hotplug
  */
 #ifdef CONFIG_MEMORY_HOTPLUG
-int __ref free_area_init_core_hotplug(struct pglist_data *pgdat)
+void __ref free_area_init_core_hotplug(struct pglist_data *pgdat)
 {
 	int nid = pgdat->node_id;
 	enum zone_type z;
@@ -8109,14 +8109,8 @@ int __ref free_area_init_core_hotplug(struct pglist_data *pgdat)
 
 	pgdat_init_internals(pgdat);
 
-	if (pgdat->per_cpu_nodestats == &boot_nodestats) {
-		struct per_cpu_nodestat __percpu *p;
-
-		p = alloc_percpu(struct per_cpu_nodestat);
-		if (!p)
-			return -ENOMEM;
-		pgdat->per_cpu_nodestats = p;
-	}
+	if (pgdat->per_cpu_nodestats == &boot_nodestats)
+		pgdat->per_cpu_nodestats = alloc_percpu(struct per_cpu_nodestat);
 
 	/*
 	 * Reset the nr_zones, order and highest_zoneidx before reuse.
@@ -8144,8 +8138,6 @@ int __ref free_area_init_core_hotplug(struct pglist_data *pgdat)
 
 	for (z = 0; z < MAX_NR_ZONES; z++)
 		zone_init_internals(&pgdat->node_zones[z], z, nid, 0);
-
-	return 0;
 }
 #endif
 

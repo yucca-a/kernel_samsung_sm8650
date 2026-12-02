@@ -106,15 +106,7 @@ struct keyring_list;
 struct keyring_name;
 
 struct key_tag {
-/* The index is live while referenced; RCU storage is used only at free. */
-#ifdef __GENKSYMS__
 	struct rcu_head		rcu;
-#else
-	union {
-		struct rcu_head	rcu;
-		atomic64_t	index_id;
-	};
-#endif
 	refcount_t		usage;
 	bool			removed;	/* T when subject removed */
 };

@@ -30,47 +30,6 @@ struct pci_dynid {
 };
 
 /**
- * do_pci_add_dynid - Add a new PCI device ID to this driver and re-probe
- * @drv: target PCI driver
- * @id: ID to be added
- * @check_dup: whether to check if matching ID is already present
- *
- * Add a new dynamic PCI device ID to this driver and causes the driver to
- * probe for all devices again.  @drv must have been registered prior to calling
- * this function.
- *
- * Context: Does GFP_KERNEL allocation.
- *
- * Return: 0 on success, -errno on failure.
- */
-static int do_pci_add_dynid(struct pci_driver *drv,
-			    const struct pci_device_id *id,
-			    bool check_dup)
-{
-	struct pci_dynid *dynid, *existing_dynid;
-
-	dynid = kzalloc(sizeof(*dynid), GFP_KERNEL);
-	if (!dynid)
-		return -ENOMEM;
-
-	dynid->id = *id;
-
-	scoped_guard(spinlock, &drv->dynids.lock) {
-		if (check_dup) {
-			list_for_each_entry(existing_dynid, &drv->dynids.list, node) {
-				if (pci_match_one_id(&existing_dynid->id, id)) {
-					kfree(dynid);
-					return -EEXIST;
-				}
-			}
-		}
-		list_add_tail(&dynid->node, &drv->dynids.list);
-	}
-
-	return driver_attach(&drv->driver);
-}
-
-/**
  * pci_add_dynid - add a new PCI device ID to this driver and re-probe devices
  * @drv: target pci driver
  * @vendor: PCI vendor ID
@@ -97,17 +56,25 @@ int pci_add_dynid(struct pci_driver *drv,
 		  unsigned int class, unsigned int class_mask,
 		  unsigned long driver_data)
 {
-	struct pci_device_id id = {
-		.vendor = vendor,
-		.device = device,
-		.subvendor = subvendor,
-		.subdevice = subdevice,
-		.class = class,
-		.class_mask = class_mask,
-		.driver_data = driver_data,
-	};
+	struct pci_dynid *dynid;
 
-	return do_pci_add_dynid(drv, &id, false);
+	dynid = kzalloc(sizeof(*dynid), GFP_KERNEL);
+	if (!dynid)
+		return -ENOMEM;
+
+	dynid->id.vendor = vendor;
+	dynid->id.device = device;
+	dynid->id.subvendor = subvendor;
+	dynid->id.subdevice = subdevice;
+	dynid->id.class = class;
+	dynid->id.class_mask = class_mask;
+	dynid->id.driver_data = driver_data;
+
+	spin_lock(&drv->dynids.lock);
+	list_add_tail(&dynid->node, &drv->dynids.list);
+	spin_unlock(&drv->dynids.lock);
+
+	return driver_attach(&drv->driver);
 }
 EXPORT_SYMBOL_GPL(pci_add_dynid);
 
@@ -121,31 +88,6 @@ static void pci_free_dynids(struct pci_driver *drv)
 		kfree(dynid);
 	}
 	spin_unlock(&drv->dynids.lock);
-}
-
-/**
- * do_pci_match_id - See if a PCI ID matches a given pci_id table
- * @ids: array of PCI device ID structures to search in
- * @dev_id: the PCI device ID structure to match against.
- * @include_override_only: also match against device ID entries marked as
- *                         override only.
- *
- * Returns the matching pci_device_id structure or %NULL if there is no match.
- */
-static const struct pci_device_id *
-do_pci_match_id(const struct pci_device_id *ids,
-		const struct pci_device_id *dev_id,
-		bool include_override_only)
-{
-	if (ids) {
-		while (ids->vendor || ids->subvendor || ids->class_mask) {
-			if ((!ids->override_only || include_override_only) &&
-			    pci_match_one_id(ids, dev_id))
-				return ids;
-			ids++;
-		}
-	}
-	return NULL;
 }
 
 /**
@@ -163,9 +105,14 @@ do_pci_match_id(const struct pci_device_id *ids,
 const struct pci_device_id *pci_match_id(const struct pci_device_id *ids,
 					 struct pci_dev *dev)
 {
-	struct pci_device_id dev_id = pci_id_from_device(dev);
-
-	return do_pci_match_id(ids, &dev_id, true);
+	if (ids) {
+		while (ids->vendor || ids->subvendor || ids->class_mask) {
+			if (pci_match_one_device(ids, dev))
+				return ids;
+			ids++;
+		}
+	}
+	return NULL;
 }
 EXPORT_SYMBOL(pci_match_id);
 
@@ -180,7 +127,6 @@ static const struct pci_device_id pci_device_id_any = {
  * pci_match_device - See if a device matches a driver's list of IDs
  * @drv: the PCI driver to match against
  * @dev: the PCI device structure to match against
- * @id_copy: place to store copy of pci_device_id for dynamic ID
  *
  * Used by a driver to check whether a PCI device is in its list of
  * supported devices or in the dynids list, which may have been augmented
@@ -188,32 +134,42 @@ static const struct pci_device_id pci_device_id_any = {
  * structure or %NULL if there is no match.
  */
 static const struct pci_device_id *pci_match_device(struct pci_driver *drv,
-						    struct pci_dev *dev,
-						    struct pci_device_id *id_copy)
+						    struct pci_dev *dev)
 {
-	const struct pci_device_id *found_id = NULL;
-	struct pci_device_id dev_id;
+	struct pci_dynid *dynid;
+	const struct pci_device_id *found_id = NULL, *ids;
 
 	/* When driver_override is set, only bind to the matching driver */
 	if (dev->driver_override && strcmp(dev->driver_override, drv->name))
 		return NULL;
 
-	dev_id = pci_id_from_device(dev);
 	/* Look at the dynamic ids first, before the static ones */
-	scoped_guard(spinlock, &drv->dynids.lock) {
-		struct pci_dynid *dynid;
-
-		list_for_each_entry(dynid, &drv->dynids.list, node) {
-			if (pci_match_one_id(&dynid->id, &dev_id)) {
-				*id_copy = dynid->id;
-				return id_copy;
-			}
+	spin_lock(&drv->dynids.lock);
+	list_for_each_entry(dynid, &drv->dynids.list, node) {
+		if (pci_match_one_device(&dynid->id, dev)) {
+			found_id = &dynid->id;
+			break;
 		}
 	}
+	spin_unlock(&drv->dynids.lock);
 
-	found_id = do_pci_match_id(drv->id_table, &dev_id, !!dev->driver_override);
 	if (found_id)
 		return found_id;
+
+	for (ids = drv->id_table; (found_id = pci_match_id(ids, dev));
+	     ids = found_id + 1) {
+		/*
+		 * The match table is split based on driver_override.
+		 * In case override_only was set, enforce driver_override
+		 * matching.
+		 */
+		if (found_id->override_only) {
+			if (dev->driver_override)
+				return found_id;
+		} else {
+			return found_id;
+		}
+	}
 
 	/* driver_override will always match, send a dummy id */
 	if (dev->driver_override)
@@ -234,22 +190,36 @@ static ssize_t new_id_store(struct device_driver *driver, const char *buf,
 {
 	struct pci_driver *pdrv = to_pci_driver(driver);
 	const struct pci_device_id *ids = pdrv->id_table;
-	struct pci_device_id id = {
-		.subvendor = PCI_ANY_ID,
-		.subdevice = PCI_ANY_ID
-	};
-	int fields;
+	u32 vendor, device, subvendor = PCI_ANY_ID,
+		subdevice = PCI_ANY_ID, class = 0, class_mask = 0;
+	unsigned long driver_data = 0;
+	int fields = 0;
 	int retval = 0;
 
 	fields = sscanf(buf, "%x %x %x %x %x %x %lx",
-			&id.vendor, &id.device, &id.subvendor, &id.subdevice,
-			&id.class, &id.class_mask, &id.driver_data);
+			&vendor, &device, &subvendor, &subdevice,
+			&class, &class_mask, &driver_data);
 	if (fields < 2)
 		return -EINVAL;
 
 	if (fields != 7) {
-		if (do_pci_match_id(pdrv->id_table, &id, false))
-			return -EEXIST;
+		struct pci_dev *pdev = kzalloc(sizeof(*pdev), GFP_KERNEL);
+		if (!pdev)
+			return -ENOMEM;
+
+		pdev->vendor = vendor;
+		pdev->device = device;
+		pdev->subsystem_vendor = subvendor;
+		pdev->subsystem_device = subdevice;
+		pdev->class = class;
+
+		if (pci_match_device(pdrv, pdev))
+			retval = -EEXIST;
+
+		kfree(pdev);
+
+		if (retval)
+			return retval;
 	}
 
 	/* Only accept driver_data values that match an existing id_table
@@ -257,7 +227,7 @@ static ssize_t new_id_store(struct device_driver *driver, const char *buf,
 	if (ids) {
 		retval = -EINVAL;
 		while (ids->vendor || ids->subvendor || ids->class_mask) {
-			if (id.driver_data == ids->driver_data) {
+			if (driver_data == ids->driver_data) {
 				retval = 0;
 				break;
 			}
@@ -267,7 +237,8 @@ static ssize_t new_id_store(struct device_driver *driver, const char *buf,
 			return retval;
 	}
 
-	retval = do_pci_add_dynid(pdrv, &id, fields != 7);
+	retval = pci_add_dynid(pdrv, vendor, device, subvendor, subdevice,
+			       class, class_mask, driver_data);
 	if (retval)
 		return retval;
 	return count;
@@ -436,13 +407,12 @@ out:
 static int __pci_device_probe(struct pci_driver *drv, struct pci_dev *pci_dev)
 {
 	const struct pci_device_id *id;
-	struct pci_device_id id_copy;
 	int error = 0;
 
 	if (drv->probe) {
 		error = -ENODEV;
 
-		id = pci_match_device(drv, pci_dev, &id_copy);
+		id = pci_match_device(drv, pci_dev);
 		if (id)
 			error = pci_call_probe(drv, pci_dev, id);
 	}
@@ -519,6 +489,13 @@ static void pci_device_remove(struct device *dev)
 
 	/* Undo the runtime PM settings in local_pci_probe() */
 	pm_runtime_put_sync(dev);
+
+	/*
+	 * If the device is still on, set the power state as "unknown",
+	 * since it might change by the next time we load the driver.
+	 */
+	if (pci_dev->current_state == PCI_D0)
+		pci_dev->current_state = PCI_UNKNOWN;
 
 	/*
 	 * We would love to complain here if pci_dev->is_enabled is set, that
@@ -897,7 +874,7 @@ static int pci_pm_suspend_noirq(struct device *dev)
 
 	if (!pm) {
 		pci_save_state(pci_dev);
-		goto set_unknown;
+		goto Fixup;
 	}
 
 	if (pm->suspend_noirq) {
@@ -949,7 +926,6 @@ static int pci_pm_suspend_noirq(struct device *dev)
 		goto Fixup;
 	}
 
-set_unknown:
 	pci_pm_set_unknown_state(pci_dev);
 
 	/*
@@ -1547,13 +1523,12 @@ static int pci_bus_match(struct device *dev, struct device_driver *drv)
 	struct pci_dev *pci_dev = to_pci_dev(dev);
 	struct pci_driver *pci_drv;
 	const struct pci_device_id *found_id;
-	struct pci_device_id id_copy;
 
 	if (!pci_dev->match_driver)
 		return 0;
 
 	pci_drv = to_pci_driver(drv);
-	found_id = pci_match_device(pci_drv, pci_dev, &id_copy);
+	found_id = pci_match_device(pci_drv, pci_dev);
 	if (found_id)
 		return 1;
 

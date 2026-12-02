@@ -47,48 +47,39 @@
 /* Check if current bios is an ATOM BIOS.
  * Return true if it is ATOM BIOS. Otherwise, return false.
  */
-static bool check_atom_bios(struct amdgpu_device *adev, size_t size)
+static bool check_atom_bios(uint8_t *bios, size_t size)
 {
 	uint16_t tmp, bios_header_start;
-	uint8_t *bios = adev->bios;
 
 	if (!bios || size < 0x49) {
-		dev_dbg(adev->dev, "VBIOS mem is null or mem size is wrong\n");
+		DRM_INFO("vbios mem is null or mem size is wrong\n");
 		return false;
 	}
 
 	if (!AMD_IS_VALID_VBIOS(bios)) {
-		dev_dbg(adev->dev, "VBIOS signature incorrect %x %x\n", bios[0],
-			bios[1]);
+		DRM_INFO("BIOS signature incorrect %x %x\n", bios[0], bios[1]);
 		return false;
 	}
 
 	bios_header_start = bios[0x48] | (bios[0x49] << 8);
 	if (!bios_header_start) {
-		dev_dbg(adev->dev, "Can't locate VBIOS header\n");
+		DRM_INFO("Can't locate bios header\n");
 		return false;
 	}
 
 	tmp = bios_header_start + 4;
 	if (size < tmp) {
-		dev_dbg(adev->dev, "VBIOS header is broken\n");
+		DRM_INFO("BIOS header is broken\n");
 		return false;
 	}
 
 	if (!memcmp(bios + tmp, "ATOM", 4) ||
 	    !memcmp(bios + tmp, "MOTA", 4)) {
-		dev_dbg(adev->dev, "ATOMBIOS detected\n");
+		DRM_DEBUG("ATOMBIOS detected\n");
 		return true;
 	}
 
 	return false;
-}
-
-void amdgpu_bios_release(struct amdgpu_device *adev)
-{
-	kfree(adev->bios);
-	adev->bios = NULL;
-	adev->bios_size = 0;
 }
 
 /* If you boot an IGP board with a discrete card as the primary,
@@ -114,8 +105,9 @@ static bool igp_read_bios_from_vram(struct amdgpu_device *adev)
 	adev->bios = NULL;
 	vram_base = pci_resource_start(adev->pdev, 0);
 	bios = ioremap_wc(vram_base, size);
-	if (!bios)
+	if (!bios) {
 		return false;
+	}
 
 	adev->bios = kmalloc(size, GFP_KERNEL);
 	if (!adev->bios) {
@@ -126,8 +118,8 @@ static bool igp_read_bios_from_vram(struct amdgpu_device *adev)
 	memcpy_fromio(adev->bios, bios, size);
 	iounmap(bios);
 
-	if (!check_atom_bios(adev, size)) {
-		amdgpu_bios_release(adev);
+	if (!check_atom_bios(adev->bios, size)) {
+		kfree(adev->bios);
 		return false;
 	}
 
@@ -142,8 +134,9 @@ bool amdgpu_read_bios(struct amdgpu_device *adev)
 	adev->bios = NULL;
 	/* XXX: some cards may return 0 for rom size? ddx has a workaround */
 	bios = pci_map_rom(adev->pdev, &size);
-	if (!bios)
+	if (!bios) {
 		return false;
+	}
 
 	adev->bios = kzalloc(size, GFP_KERNEL);
 	if (adev->bios == NULL) {
@@ -154,8 +147,8 @@ bool amdgpu_read_bios(struct amdgpu_device *adev)
 	memcpy_fromio(adev->bios, bios, size);
 	pci_unmap_rom(adev->pdev, bios);
 
-	if (!check_atom_bios(adev, size)) {
-		amdgpu_bios_release(adev);
+	if (!check_atom_bios(adev->bios, size)) {
+		kfree(adev->bios);
 		return false;
 	}
 
@@ -176,9 +169,9 @@ static bool amdgpu_read_bios_from_rom(struct amdgpu_device *adev)
 	header[AMD_VBIOS_SIGNATURE_END] = 0;
 
 	if ((!AMD_IS_VALID_VBIOS(header)) ||
-		memcmp((char *)&header[AMD_VBIOS_SIGNATURE_OFFSET],
-		       AMD_VBIOS_SIGNATURE,
-		       strlen(AMD_VBIOS_SIGNATURE)) != 0)
+	    0 != memcmp((char *)&header[AMD_VBIOS_SIGNATURE_OFFSET],
+			AMD_VBIOS_SIGNATURE,
+			strlen(AMD_VBIOS_SIGNATURE)))
 		return false;
 
 	/* valid vbios, go on */
@@ -194,8 +187,8 @@ static bool amdgpu_read_bios_from_rom(struct amdgpu_device *adev)
 	/* read complete BIOS */
 	amdgpu_asic_read_bios_from_rom(adev, adev->bios, len);
 
-	if (!check_atom_bios(adev, len)) {
-		amdgpu_bios_release(adev);
+	if (!check_atom_bios(adev->bios, len)) {
+		kfree(adev->bios);
 		return false;
 	}
 
@@ -224,15 +217,14 @@ static bool amdgpu_read_platform_bios(struct amdgpu_device *adev)
 	memcpy_fromio(adev->bios, bios, romlen);
 	iounmap(bios);
 
-	if (!check_atom_bios(adev, romlen))
+	if (!check_atom_bios(adev->bios, romlen))
 		goto free_bios;
 
 	adev->bios_size = romlen;
 
 	return true;
 free_bios:
-	amdgpu_bios_release(adev);
-
+	kfree(adev->bios);
 	return false;
 }
 
@@ -273,7 +265,7 @@ static int amdgpu_atrm_call(acpi_handle atrm_handle, uint8_t *bios,
 
 	status = acpi_evaluate_object(atrm_handle, NULL, &atrm_arg, &buffer);
 	if (ACPI_FAILURE(status)) {
-		DRM_ERROR("failed to evaluate ATRM got %s\n", acpi_format_exception(status));
+		printk("failed to evaluate ATRM got %s\n", acpi_format_exception(status));
 		return -ENODEV;
 	}
 
@@ -347,8 +339,8 @@ static bool amdgpu_atrm_get_bios(struct amdgpu_device *adev)
 			break;
 	}
 
-	if (!check_atom_bios(adev, size)) {
-		amdgpu_bios_release(adev);
+	if (!check_atom_bios(adev->bios, size)) {
+		kfree(adev->bios);
 		return false;
 	}
 	adev->bios_size = size;
@@ -415,15 +407,14 @@ static bool amdgpu_acpi_vfct_bios(struct amdgpu_device *adev)
 	struct acpi_table_header *hdr;
 	acpi_size tbl_size;
 	UEFI_ACPI_VFCT *vfct;
-	unsigned int offset;
-	bool r = false;
+	unsigned offset;
 
 	if (!ACPI_SUCCESS(acpi_get_table("VFCT", 1, &hdr)))
 		return false;
 	tbl_size = hdr->length;
 	if (tbl_size < sizeof(UEFI_ACPI_VFCT)) {
 		dev_info(adev->dev, "ACPI VFCT table present but broken (too short #1),skipping\n");
-		goto out;
+		return false;
 	}
 
 	vfct = (UEFI_ACPI_VFCT *)hdr;
@@ -436,13 +427,13 @@ static bool amdgpu_acpi_vfct_bios(struct amdgpu_device *adev)
 		offset += sizeof(VFCT_IMAGE_HEADER);
 		if (offset > tbl_size) {
 			dev_info(adev->dev, "ACPI VFCT image header truncated,skipping\n");
-			goto out;
+			return false;
 		}
 
 		offset += vhdr->ImageLength;
 		if (offset > tbl_size) {
 			dev_info(adev->dev, "ACPI VFCT image truncated,skipping\n");
-			goto out;
+			return false;
 		}
 
 		if (vhdr->ImageLength &&
@@ -451,21 +442,17 @@ static bool amdgpu_acpi_vfct_bios(struct amdgpu_device *adev)
 					     vhdr->ImageLength,
 					     GFP_KERNEL);
 
-			if (!check_atom_bios(adev, vhdr->ImageLength)) {
-				amdgpu_bios_release(adev);
-				goto out;
+			if (!check_atom_bios(adev->bios, vhdr->ImageLength)) {
+				kfree(adev->bios);
+				return false;
 			}
 			adev->bios_size = vhdr->ImageLength;
-			r = true;
-			goto out;
+			return true;
 		}
 	}
 
 	dev_info(adev->dev, "ACPI VFCT table present but broken (too short #2),skipping\n");
-
-out:
-	acpi_put_table(hdr);
-	return r;
+	return false;
 }
 #else
 static inline bool amdgpu_acpi_vfct_bios(struct amdgpu_device *adev)

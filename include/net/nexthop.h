@@ -97,14 +97,7 @@ struct nh_res_table {
 
 struct nh_grp_entry {
 	struct nexthop	*nh;
-#ifdef __GENKSYMS__
 	u8		weight;
-#else
-	union {
-		u8 weight; /* legacy byte for the original value domain */
-		u16 weight_full; /* extends into existing padding */
-	};
-#endif
 
 	union {
 		struct {
@@ -180,14 +173,14 @@ struct nh_notifier_single_info {
 		__be32 ipv4;
 		struct in6_addr ipv6;
 	};
-	u32 id;
 	u8 is_reject:1,
 	   is_fdb:1,
 	   has_encap:1;
 };
 
 struct nh_notifier_grp_entry_info {
-	u16 weight;
+	u8 weight;
+	u32 id;
 	struct nh_notifier_single_info nh;
 };
 
@@ -330,7 +323,7 @@ int nexthop_mpath_fill_node(struct sk_buff *skb, struct nexthop *nh,
 		struct nexthop *nhe = nhg->nh_entries[i].nh;
 		struct nh_info *nhi = rcu_dereference_rtnl(nhe->nh_info);
 		struct fib_nh_common *nhc = &nhi->fib_nhc;
-		int weight = nhg->nh_entries[i].weight_full;
+		int weight = nhg->nh_entries[i].weight;
 
 		if (fib_add_nexthop(skb, nhc, weight, rt_family, 0) < 0)
 			return -EMSGSIZE;

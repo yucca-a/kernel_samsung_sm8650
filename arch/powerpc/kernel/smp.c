@@ -294,9 +294,6 @@ void smp_muxed_ipi_set_message(int cpu, int msg)
 
 void smp_muxed_ipi_message_pass(int cpu, int msg)
 {
-	if (!smp_ops->cause_ipi)
-		return;
-
 	smp_muxed_ipi_set_message(cpu, msg);
 
 	/*
@@ -1608,7 +1605,6 @@ static void add_cpu_to_masks(int cpu)
 }
 
 /* Activate a secondary processor. */
-__no_stack_protector
 void start_secondary(void *unused)
 {
 	unsigned int cpu = raw_smp_processor_id();

@@ -198,8 +198,8 @@ struct sock *tcp_get_cookie_sock(struct sock *sk, struct sk_buff *skb,
 	struct sock *child;
 	bool own_req;
 
-	child = inet_csk_syn_recv_sock(icsk->icsk_af_ops, sk, skb, req, dst,
-						 NULL, &own_req, NULL);
+	child = icsk->icsk_af_ops->syn_recv_sock(sk, skb, req, dst,
+						 NULL, &own_req);
 	if (child) {
 		refcount_set(&req->rsk_refcnt, 1);
 		tcp_sk(child)->tsoffset = tsoff;
@@ -353,13 +353,9 @@ struct sock *cookie_v4_check(struct sock *sk, struct sk_buff *skb)
 	tcp_parse_options(sock_net(sk), skb, &tcp_opt, 0, NULL);
 
 	if (tcp_opt.saw_tstamp && tcp_opt.rcv_tsecr) {
-		union tcp_seq_and_ts_off st;
-
-		st = secure_tcp_seq_and_ts_off(sock_net(sk),
-					       ip_hdr(skb)->daddr,
-					       ip_hdr(skb)->saddr,
-					       th->dest, th->source);
-		tsoff = st.ts_off;
+		tsoff = secure_tcp_ts_off(sock_net(sk),
+					  ip_hdr(skb)->daddr,
+					  ip_hdr(skb)->saddr);
 		tcp_opt.rcv_tsecr -= tsoff;
 	}
 

@@ -480,8 +480,7 @@ static int omfs_fill_super(struct super_block *sb, void *data, int silent)
 	sb->s_time_min = 0;
 	sb->s_time_max = U64_MAX / MSEC_PER_SEC;
 
-	if (!sb_set_blocksize(sb, 0x200))
-		goto end;
+	sb_set_blocksize(sb, 0x200);
 
 	bh = sb_bread(sb, 0);
 	if (!bh)
@@ -533,8 +532,7 @@ static int omfs_fill_super(struct super_block *sb, void *data, int silent)
 	 * Use sys_blocksize as the fs block since it is smaller than a
 	 * page while the fs blocksize can be larger.
 	 */
-	if (!sb_set_blocksize(sb, sbi->s_sys_blocksize))
-		goto out_brelse_bh;
+	sb_set_blocksize(sb, sbi->s_sys_blocksize);
 
 	/*
 	 * ...and the difference goes into a shift.  sys_blocksize is always

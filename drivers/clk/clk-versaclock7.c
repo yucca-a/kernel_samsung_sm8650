@@ -1191,7 +1191,7 @@ static int vc7_probe(struct i2c_client *client)
 		if (ret) {
 			dev_err_probe(&client->dev, ret,
 				      "unable to register output %d\n", i);
-			goto err_clk;
+			return ret;
 		}
 
 		switch (bank_src_map.type) {

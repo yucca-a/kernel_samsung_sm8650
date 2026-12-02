@@ -3,18 +3,11 @@
 #include <linux/kernel.h>
 #include <linux/string.h>
 #include <linux/slab.h>
-#include <linux/rcupdate.h>
 #include <linux/parser.h>
 #include <linux/errno.h>
 #include <linux/stringhash.h>
 
 #include "utf8n.h"
-
-struct unicode_map_storage {
-	struct unicode_map map;
-	struct rcu_head rcu;
-};
-
 
 int utf8_validate(const struct unicode_map *um, const struct qstr *str)
 {
@@ -183,7 +176,7 @@ struct unicode_map *utf8_load(unsigned int version)
 {
 	struct unicode_map *um;
 
-	um = kzalloc(sizeof(struct unicode_map_storage), GFP_KERNEL);
+	um = kzalloc(sizeof(struct unicode_map), GFP_KERNEL);
 	if (!um)
 		return ERR_PTR(-ENOMEM);
 	um->version = version;
@@ -212,24 +205,12 @@ out_free_um:
 }
 EXPORT_SYMBOL(utf8_load);
 
-static void utf8_unload_rcu(struct rcu_head *head)
-{
-	struct unicode_map *um = &container_of(head, struct unicode_map_storage, rcu)->map;
-
-	symbol_put(utf8_data_table);
-	kfree(um);
-}
-
-/*
- * A pathwalk in rcu mode may still be in ->d_hash() or ->d_compare() of a
- * filesystem that is being torn down and read the map through its
- * superblock, so the map and the tables it points to have to outlive the
- * grace period.
- */
 void utf8_unload(struct unicode_map *um)
 {
-	if (um)
-		call_rcu(&container_of(um, struct unicode_map_storage, map)->rcu, utf8_unload_rcu);
+	if (um) {
+		symbol_put(utf8_data_table);
+		kfree(um);
+	}
 }
 EXPORT_SYMBOL(utf8_unload);
 

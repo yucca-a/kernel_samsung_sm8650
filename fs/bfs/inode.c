@@ -343,8 +343,7 @@ static int bfs_fill_super(struct super_block *s, void *data, int silent)
 	s->s_time_min = 0;
 	s->s_time_max = U32_MAX;
 
-	if (!sb_set_blocksize(s, BFS_BSIZE))
-		goto out;
+	sb_set_blocksize(s, BFS_BSIZE);
 
 	sbh = sb_bread(s, 0);
 	if (!sbh)

@@ -1169,12 +1169,12 @@ static void dump_orphan_list(struct super_block *sb, struct ext4_sb_info *sbi)
 #ifdef CONFIG_QUOTA
 static int ext4_quota_off(struct super_block *sb, int type);
 
-static inline void ext4_quotas_off(struct super_block *sb, int type)
+static inline void ext4_quota_off_umount(struct super_block *sb)
 {
-	BUG_ON(type > EXT4_MAXQUOTAS);
+	int type;
 
 	/* Use our quota_off function to clear inode flags etc. */
-	for (type--; type >= 0; type--)
+	for (type = 0; type < EXT4_MAXQUOTAS; type++)
 		ext4_quota_off(sb, type);
 }
 
@@ -1190,7 +1190,7 @@ static inline char *get_qf_name(struct super_block *sb,
 					 lockdep_is_held(&sb->s_umount));
 }
 #else
-static inline void ext4_quotas_off(struct super_block *sb, int type)
+static inline void ext4_quota_off_umount(struct super_block *sb)
 {
 }
 #endif
@@ -1262,14 +1262,6 @@ static void ext4_flex_groups_free(struct ext4_sb_info *sbi)
 	}
 }
 
-static void ext4_put_sbi_rcu(struct rcu_head *head)
-{
-	struct ext4_sb_info *sbi = container_of(head, struct ext4_sb_info, s_rcu);
-
-	ext4_es_destroy_stats(sbi);
-	kfree(sbi);
-}
-
 static void ext4_put_super(struct super_block *sb)
 {
 	struct ext4_sb_info *sbi = EXT4_SB(sb);
@@ -1293,7 +1285,7 @@ static void ext4_put_super(struct super_block *sb)
 		ext4_msg(sb, KERN_INFO, "unmounting filesystem.");
 
 	ext4_unregister_li_request(sb);
-	ext4_quotas_off(sb, EXT4_MAXQUOTAS);
+	ext4_quota_off_umount(sb);
 
 	flush_work(&sbi->s_error_work);
 	destroy_workqueue(sbi->rsv_conversion_wq);
@@ -1354,6 +1346,7 @@ static void ext4_put_super(struct super_block *sb)
 	ext4_stop_mmpd(sbi);
 
 	brelse(sbi->s_sbh);
+	sb->s_fs_info = NULL;
 	/*
 	 * Now that we are completely done shutting down the
 	 * superblock, we need to actually destroy the kobject.
@@ -1368,8 +1361,7 @@ static void ext4_put_super(struct super_block *sb)
 #if IS_ENABLED(CONFIG_UNICODE)
 	utf8_unload(sb->s_encoding);
 #endif
-	/* ext4_get_link() reads the sbi and the counters in rcu pathwalk */
-	call_rcu(&sbi->s_rcu, ext4_put_sbi_rcu);
+	kfree(sbi);
 }
 
 static struct kmem_cache *ext4_inode_cachep;
@@ -5515,10 +5507,6 @@ static int __ext4_fill_super(struct fs_context *fc, struct super_block *sb)
 			clear_opt2(sb, MB_OPTIMIZE_SCAN);
 	}
 
-	err = ext4_percpu_param_init(sbi);
-	if (err)
-		goto failed_mount5;
-
 	err = ext4_mb_init(sb);
 	if (err) {
 		ext4_msg(sb, KERN_ERR, "failed to initialize mballoc (%d)",
@@ -5534,6 +5522,10 @@ static int __ext4_fill_super(struct fs_context *fc, struct super_block *sb)
 		sbi->s_journal->j_commit_callback =
 			ext4_journal_commit_callback;
 
+	err = ext4_percpu_param_init(sbi);
+	if (err)
+		goto failed_mount6;
+
 	if (ext4_has_feature_flex_bg(sb))
 		if (!ext4_fill_flex_info(sb)) {
 			ext4_msg(sb, KERN_ERR,
@@ -5547,15 +5539,19 @@ static int __ext4_fill_super(struct fs_context *fc, struct super_block *sb)
 	if (err)
 		goto failed_mount6;
 
-	err = ext4_init_orphan_info(sb);
+	err = ext4_register_sysfs(sb);
 	if (err)
 		goto failed_mount7;
+
+	err = ext4_init_orphan_info(sb);
+	if (err)
+		goto failed_mount8;
 #ifdef CONFIG_QUOTA
 	/* Enable quota usage during mount. */
 	if (ext4_has_feature_quota(sb) && !sb_rdonly(sb)) {
 		err = ext4_enable_quotas(sb);
 		if (err)
-			goto failed_mount8;
+			goto failed_mount9;
 	}
 #endif  /* CONFIG_QUOTA */
 
@@ -5581,7 +5577,7 @@ static int __ext4_fill_super(struct fs_context *fc, struct super_block *sb)
 		ext4_msg(sb, KERN_INFO, "recovery complete");
 		err = ext4_mark_recovery_complete(sb, es);
 		if (err)
-			goto failed_mount9;
+			goto failed_mount10;
 	}
 
 	if (test_opt(sb, DISCARD) && !bdev_max_discard_sectors(sb->s_bdev))
@@ -5598,24 +5594,22 @@ static int __ext4_fill_super(struct fs_context *fc, struct super_block *sb)
 	atomic_set(&sbi->s_warning_count, 0);
 	atomic_set(&sbi->s_msg_count, 0);
 
-	/* Register sysfs after all initializations are complete. */
-	err = ext4_register_sysfs(sb);
-	if (err)
-		goto failed_mount9;
-
 	return 0;
 
-failed_mount9:
-	ext4_quotas_off(sb, EXT4_MAXQUOTAS);
-failed_mount8: __maybe_unused
+failed_mount10:
+	ext4_quota_off_umount(sb);
+failed_mount9: __maybe_unused
 	ext4_release_orphan_info(sb);
+failed_mount8:
+	ext4_unregister_sysfs(sb);
+	kobject_put(&sbi->s_kobj);
 failed_mount7:
 	ext4_unregister_li_request(sb);
 failed_mount6:
 	ext4_mb_release(sb);
 	ext4_flex_groups_free(sbi);
-failed_mount5:
 	ext4_percpu_param_destroy(sbi);
+failed_mount5:
 	ext4_ext_release(sb);
 	ext4_release_system_zone(sb);
 failed_mount4a:
@@ -5640,7 +5634,6 @@ failed_mount_wq:
 	}
 failed_mount3a:
 	ext4_es_unregister_shrinker(sbi);
-	ext4_es_destroy_stats(sbi);
 failed_mount3:
 	/* flush s_error_work before sbi destroy */
 	flush_work(&sbi->s_error_work);
@@ -7090,8 +7083,20 @@ int ext4_enable_quotas(struct super_block *sb)
 					"(type=%d, err=%d, ino=%lu). "
 					"Please run e2fsck to fix.", type,
 					err, qf_inums[type]);
+				for (type--; type >= 0; type--) {
+					struct inode *inode;
 
-				ext4_quotas_off(sb, type);
+					inode = sb_dqopt(sb)->files[type];
+					if (inode)
+						inode = igrab(inode);
+					dquot_quota_off(sb, type);
+					if (inode) {
+						lockdep_set_quota_inode(inode,
+							I_DATA_SEM_NORMAL);
+						iput(inode);
+					}
+				}
+
 				return err;
 			}
 		}

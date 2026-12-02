@@ -31,11 +31,7 @@ static void handle_esp(struct sk_buff *skb, struct sock *sk)
 {
 	struct tcp_skb_cb *tcp_cb = (struct tcp_skb_cb *)skb->cb;
 
-	if (!skb_reset_transport_header_careful(skb)) {
-		XFRM_INC_STATS(sock_net(sk), LINUX_MIB_XFRMINERROR);
-		kfree_skb(skb);
-		return;
-	}
+	skb_reset_transport_header(skb);
 
 	/* restore IP CB, we need at least IP6CB->nhoff */
 	memmove(skb->cb, &tcp_cb->header, sizeof(tcp_cb->header));
@@ -491,7 +487,6 @@ static int espintcp_init_sk(struct sock *sk)
 
 	/* avoid using task_frag */
 	sk->sk_allocation = GFP_ATOMIC;
-	sk->sk_use_task_frag = false;
 
 	return 0;
 

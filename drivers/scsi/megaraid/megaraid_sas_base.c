@@ -7871,9 +7871,7 @@ megasas_resume(struct device *dev)
 			goto fail_init_mfi;
 	}
 
-	scoped_guard(mutex, &instance->reset_mutex)
-		rval = megasas_get_ctrl_info(instance);
-	if (rval != DCMD_SUCCESS)
+	if (megasas_get_ctrl_info(instance) != DCMD_SUCCESS)
 		goto fail_init_mfi;
 
 	tasklet_init(&instance->isr_tasklet, instance->instancet->tasklet,

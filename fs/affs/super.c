@@ -392,8 +392,7 @@ static int affs_fill_super(struct super_block *sb, void *data, int silent)
 	size = bdev_nr_sectors(sb->s_bdev);
 	pr_debug("initial blocksize=%d, #blocks=%d\n", 512, size);
 
-	if (!sb_set_blocksize(sb, PAGE_SIZE))
-		return -EINVAL;
+	affs_set_blocksize(sb, PAGE_SIZE);
 	/* Try to find root block. Its location depends on the block size. */
 
 	i = bdev_logical_block_size(sb->s_bdev);
@@ -408,8 +407,7 @@ static int affs_fill_super(struct super_block *sb, void *data, int silent)
 		if (root_block < 0)
 			sbi->s_root_block = (reserved + size - 1) / 2;
 		pr_debug("setting blocksize to %d\n", blocksize);
-		if (!sb_set_blocksize(sb, blocksize))
-			return -EINVAL;
+		affs_set_blocksize(sb, blocksize);
 		sbi->s_partition_size = size;
 
 		/* The root block location that was calculated above is not

@@ -4339,8 +4339,7 @@ out:
 
 static void perf_remove_from_owner(struct perf_event *event);
 static void perf_event_exit_event(struct perf_event *event,
-				  struct perf_event_context *ctx,
-				  unsigned long detach_flags);
+				  struct perf_event_context *ctx);
 
 /*
  * Removes all events from the current task that have been marked
@@ -4371,7 +4370,7 @@ static void perf_event_remove_on_exec(int ctxn)
 
 		modified = true;
 
-		perf_event_exit_event(event, ctx, DETACH_GROUP);
+		perf_event_exit_event(event, ctx);
 	}
 
 	raw_spin_lock_irqsave(&ctx->lock, flags);
@@ -4804,7 +4803,6 @@ static void free_event_rcu(struct rcu_head *head)
 	if (event->ns)
 		put_pid_ns(event->ns);
 	perf_event_free_filter(event);
-	kfree(event->addr_filter_ranges);
 	kmem_cache_free(perf_event_cache, event);
 }
 
@@ -5051,6 +5049,7 @@ static void _free_event(struct perf_event *event)
 
 	perf_event_free_bpf_prog(event);
 	perf_addr_filters_splice(event, NULL);
+	kfree(event->addr_filter_ranges);
 
 	if (event->destroy)
 		event->destroy(event);
@@ -5144,17 +5143,10 @@ static void perf_remove_from_owner(struct perf_event *event)
 
 static void put_event(struct perf_event *event)
 {
-	struct perf_event *parent;
-
 	if (!atomic_long_dec_and_test(&event->refcount))
 		return;
 
-	parent = event->parent;
 	_free_event(event);
-
-	/* Matches the refcount bump in inherit_event() */
-	if (parent)
-		put_event(parent);
 }
 
 /*
@@ -5238,6 +5230,11 @@ again:
 		if (tmp == child) {
 			perf_remove_from_context(child, DETACH_GROUP);
 			list_move(&child->child_list, &free_list);
+			/*
+			 * This matches the refcount bump in inherit_event();
+			 * this can't be the last reference.
+			 */
+			put_event(event);
 		} else {
 			var = &ctx->refcount;
 		}
@@ -5263,8 +5260,7 @@ again:
 		void *var = &child->ctx->refcount;
 
 		list_del(&child->child_list);
-		/* Last reference unless ->pending_task work is pending */
-		put_event(child);
+		free_event(child);
 
 		/*
 		 * Wake any perf_event_free_task() waiting for this event to be
@@ -5275,11 +5271,7 @@ again:
 	}
 
 no_ctx:
-	/*
-	 * Last reference unless ->pending_task work is pending on this event
-	 * or any of its children.
-	 */
-	put_event(event);
+	put_event(event); /* Must be the 'last' reference */
 	return 0;
 }
 EXPORT_SYMBOL_GPL(perf_event_release_kernel);
@@ -6198,7 +6190,7 @@ static void perf_mmap_close(struct vm_area_struct *vma)
 		perf_pmu_output_stop(event);
 
 		/* now it's safe to free the pages */
-		atomic_long_sub(rb->aux_nr_pages - rb->aux_mmap_locked, &mmap_user->perf_mlock);
+		atomic_long_sub(rb->aux_nr_pages - rb->aux_mmap_locked, &mmap_user->locked_vm);
 		atomic64_sub(rb->aux_mmap_locked, &vma->vm_mm->pinned_vm);
 
 		/* this has to be the last one */
@@ -6273,7 +6265,7 @@ again:
 	 */
 
 	atomic_long_sub((size >> PAGE_SHIFT) + 1 - mmap_locked,
-			&mmap_user->perf_mlock);
+			&mmap_user->locked_vm);
 	atomic64_sub(mmap_locked, &vma->vm_mm->pinned_vm);
 	free_uid(mmap_user);
 
@@ -6429,11 +6421,11 @@ accounting:
 	 */
 	user_lock_limit *= num_online_cpus();
 
-	user_locked = atomic_long_read(&user->perf_mlock);
+	user_locked = atomic_long_read(&user->locked_vm);
 
 	/*
 	 * sysctl_perf_event_mlock may have changed, so that
-	 *     user->perf_mlock > user_lock_limit
+	 *     user->locked_vm > user_lock_limit
 	 */
 	if (user_locked > user_lock_limit)
 		user_locked = user_lock_limit;
@@ -6441,7 +6433,7 @@ accounting:
 
 	if (user_locked > user_lock_limit) {
 		/*
-		 * charge perf_mlock until it hits user_lock_limit;
+		 * charge locked_vm until it hits user_lock_limit;
 		 * charge the rest from pinned_vm
 		 */
 		extra = user_locked - user_lock_limit;
@@ -6493,7 +6485,7 @@ accounting:
 
 unlock:
 	if (!ret) {
-		atomic_long_add(user_extra, &user->perf_mlock);
+		atomic_long_add(user_extra, &user->locked_vm);
 		atomic64_add(extra, &vma->vm_mm->pinned_vm);
 
 		atomic_inc(&event->mmap_count);
@@ -6575,20 +6567,18 @@ void perf_event_wakeup(struct perf_event *event)
 static void perf_sigtrap(struct perf_event *event)
 {
 	/*
-	 * Both perf_pending_task() and perf_pending_irq() can race with the
-	 * task exiting or exec-ing. We can determine if such a race has
-	 * occurred by checking if perf_event_exit_task(), which will set
-	 * ctx->task to TASK_TOMBSTONE, has already been called.
-	 */
-	if (event->ctx->task == TASK_TOMBSTONE)
-		return;
-
-	/*
 	 * We'd expect this to only occur if the irq_work is delayed and either
 	 * ctx->task or current has changed in the meantime. This can be the
 	 * case on architectures that do not implement arch_irq_work_raise().
 	 */
 	if (WARN_ON_ONCE(event->ctx->task != current))
+		return;
+
+	/*
+	 * Both perf_pending_task() and perf_pending_irq() can race with the
+	 * task exiting.
+	 */
+	if (current->flags & PF_EXITING)
 		return;
 
 	send_sig_perf((void __user *)event->pending_addr,
@@ -12039,6 +12029,8 @@ err_callchain_buffer:
 			put_callchain_buffers();
 	}
 err_addr_filters:
+	kfree(event->addr_filter_ranges);
+
 err_per_task:
 	exclusive_event_destroy(event);
 
@@ -12415,7 +12407,7 @@ SYSCALL_DEFINE5(perf_event_open,
 	if (err)
 		return err;
 
-	if (!attr.exclude_kernel || attr.text_poke) {
+	if (!attr.exclude_kernel) {
 		err = perf_allow_kernel(&attr);
 		if (err)
 			return err;
@@ -13024,10 +13016,10 @@ static void sync_child_event(struct perf_event *child_event)
 }
 
 static void
-perf_event_exit_event(struct perf_event *event, struct perf_event_context *ctx,
-		      unsigned long detach_flags)
+perf_event_exit_event(struct perf_event *event, struct perf_event_context *ctx)
 {
 	struct perf_event *parent_event = event->parent;
+	unsigned long detach_flags = 0;
 
 	if (parent_event) {
 		/*
@@ -13042,7 +13034,7 @@ perf_event_exit_event(struct perf_event *event, struct perf_event_context *ctx,
 		 * Do destroy all inherited groups, we don't care about those
 		 * and being thorough is better.
 		 */
-		detach_flags |= DETACH_GROUP | DETACH_CHILD;
+		detach_flags = DETACH_GROUP | DETACH_CHILD;
 		mutex_lock(&parent_event->child_mutex);
 	}
 
@@ -13057,7 +13049,8 @@ perf_event_exit_event(struct perf_event *event, struct perf_event_context *ctx,
 		 * Kick perf_poll() for is_event_hup();
 		 */
 		perf_event_wakeup(parent_event);
-		put_event(event);
+		free_event(event);
+		put_event(parent_event);
 		return;
 	}
 
@@ -13121,7 +13114,7 @@ static void perf_event_exit_task_context(struct task_struct *child, int ctxn)
 	perf_event_task(child, child_ctx, 0);
 
 	list_for_each_entry_safe(child_event, next, &child_ctx->event_list, event_entry)
-		perf_event_exit_event(child_event, child_ctx, 0);
+		perf_event_exit_event(child_event, child_ctx);
 
 	mutex_unlock(&child_ctx->mutex);
 
@@ -13177,11 +13170,13 @@ static void perf_free_event(struct perf_event *event,
 	list_del_init(&event->child_list);
 	mutex_unlock(&parent->child_mutex);
 
+	put_event(parent);
+
 	raw_spin_lock_irq(&ctx->lock);
 	perf_group_detach(event);
 	list_del_event(event, ctx);
 	raw_spin_unlock_irq(&ctx->lock);
-	put_event(event);
+	free_event(event);
 }
 
 /*

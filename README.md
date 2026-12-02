@@ -1,6 +1,6 @@
 # Samsung SM8650 (Galaxy S24 / S24+ / S24 Ultra) — LKM GKI Kernel
 
-基于 Google ACK `android14-6.1`（当前 `6.1.191`，KMI `11`）与三星厂商基线维护的 **官方 KernelSU LKM 模式** 内核仓库。所有附加特性均以离线 vendored 方式收敛在 `build/features/` 下，核心内核树保持最小化改动以便持续合并上游 LTS 更新。
+基于 Google ACK `android14-6.1`（当前 `6.1.187`，KMI `11`；SM-S9280 One UI 8.5 真机已验证可开机，`6.1.187 → 6.1.191` 回归排查中）与三星厂商基线维护的 **官方 KernelSU LKM 模式** 内核仓库。所有附加特性均以离线 vendored 方式收敛在 `build/features/` 下，核心内核树保持最小化改动以便持续合并上游 LTS 更新。
 
 ## 平台一一对应基线
 

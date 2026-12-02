@@ -1986,20 +1986,6 @@ static int dwc3_get_num_ports(struct dwc3 *dwc)
 	return 0;
 }
 
-static void dwc3_vbus_draw_work(struct work_struct *work)
-{
-	struct dwc3 *dwc = container_of(work, struct dwc3_abi_state, vbus_draw_work)->dwc;
-	union power_supply_propval val = {0};
-	int ret;
-
-	val.intval = 1000 * (dwc->abi_state->current_limit);
-	ret = power_supply_set_property(dwc->usb_psy, POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT, &val);
-
-	if (ret < 0)
-		dev_dbg(dwc->dev, "Error (%d) setting vbus draw (%d mA)\n",
-			ret, dwc->abi_state->current_limit);
-}
-
 static struct power_supply *dwc3_get_usb_power_supply(struct dwc3 *dwc)
 {
 	struct power_supply *usb_psy;
@@ -2014,7 +2000,6 @@ static struct power_supply *dwc3_get_usb_power_supply(struct dwc3 *dwc)
 	if (!usb_psy)
 		return ERR_PTR(-EPROBE_DEFER);
 
-	INIT_WORK(&dwc->abi_state->vbus_draw_work, dwc3_vbus_draw_work);
 	return usb_psy;
 }
 
@@ -2037,10 +2022,6 @@ static int dwc3_probe(struct platform_device *pdev)
 
 	dwc = &vdwc->dwc;
 	dwc->dev = dev;
-	dwc->abi_state = devm_kzalloc(dev, sizeof(*dwc->abi_state), GFP_KERNEL);
-	if (!dwc->abi_state)
-		return -ENOMEM;
-	dwc->abi_state->dwc = dwc;
 
 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
 	if (!res) {
@@ -2300,10 +2281,8 @@ static int dwc3_remove(struct platform_device *pdev)
 	dwc3_free_event_buffers(dwc);
 	dwc3_free_scratch_buffers(dwc);
 
-	if (dwc->usb_psy) {
-		cancel_work_sync(&dwc->abi_state->vbus_draw_work);
+	if (dwc->usb_psy)
 		power_supply_put(dwc->usb_psy);
-	}
 
 	return 0;
 }

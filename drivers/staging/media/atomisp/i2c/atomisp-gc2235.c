@@ -989,7 +989,7 @@ static int gc2235_probe(struct i2c_client *client)
 
 	ret = gc2235_s_config(&dev->sd, client->irq, gcpdev);
 	if (ret)
-		goto err_unregister_subdev;
+		goto out_free;
 
 	dev->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
 	dev->pad.flags = MEDIA_PAD_FL_SOURCE;
@@ -998,16 +998,18 @@ static int gc2235_probe(struct i2c_client *client)
 	ret =
 	    v4l2_ctrl_handler_init(&dev->ctrl_handler,
 				   ARRAY_SIZE(gc2235_controls));
-	if (ret)
-		goto err_csi_cfg;
+	if (ret) {
+		gc2235_remove(client);
+		return ret;
+	}
 
 	for (i = 0; i < ARRAY_SIZE(gc2235_controls); i++)
 		v4l2_ctrl_new_custom(&dev->ctrl_handler, &gc2235_controls[i],
 				     NULL);
 
 	if (dev->ctrl_handler.error) {
-		ret = dev->ctrl_handler.error;
-		goto err_ctrl_handler;
+		gc2235_remove(client);
+		return dev->ctrl_handler.error;
 	}
 
 	/* Use same lock for controls as for everything else. */
@@ -1016,23 +1018,14 @@ static int gc2235_probe(struct i2c_client *client)
 
 	ret = media_entity_pads_init(&dev->sd.entity, 1, &dev->pad);
 	if (ret)
-		goto err_ctrl_handler;
+		gc2235_remove(client);
 
-	ret = atomisp_register_i2c_module(&dev->sd, gcpdev, RAW_CAMERA);
-	if (ret)
-		goto err_media_cleanup;
+	return atomisp_register_i2c_module(&dev->sd, gcpdev, RAW_CAMERA);
 
-	return 0;
-
-err_media_cleanup:
-	media_entity_cleanup(&dev->sd.entity);
-err_ctrl_handler:
-	v4l2_ctrl_handler_free(&dev->ctrl_handler);
-err_csi_cfg:
-	dev->platform_data->csi_cfg(&dev->sd, 0);
-err_unregister_subdev:
+out_free:
 	v4l2_device_unregister_subdev(&dev->sd);
 	kfree(dev);
+
 	return ret;
 }
 

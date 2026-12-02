@@ -97,15 +97,7 @@ static int hfs_readdir(struct file *file, struct dir_context *ctx)
 	}
 	if (ctx->pos >= inode->i_size)
 		goto out;
-	rd = file->private_data;
-	if (rd && rd->pos == ctx->pos) {
-		memcpy(fd.search_key, &rd->key, sizeof(struct hfs_cat_key));
-		err = hfs_brec_find(&fd);
-		if (err == -ENOENT)
-			err = hfs_brec_goto(&fd, 1);
-	} else {
-		err = hfs_brec_goto(&fd, ctx->pos - 1);
-	}
+	err = hfs_brec_goto(&fd, ctx->pos - 1);
 	if (err)
 		goto out;
 
@@ -154,6 +146,7 @@ static int hfs_readdir(struct file *file, struct dir_context *ctx)
 		if (err)
 			goto out;
 	}
+	rd = file->private_data;
 	if (!rd) {
 		rd = kmalloc(sizeof(struct hfs_readdir_data), GFP_KERNEL);
 		if (!rd) {
@@ -161,8 +154,15 @@ static int hfs_readdir(struct file *file, struct dir_context *ctx)
 			goto out;
 		}
 		file->private_data = rd;
+		rd->file = file;
+		spin_lock(&HFS_I(inode)->open_dir_lock);
+		list_add(&rd->list, &HFS_I(inode)->open_dir_list);
+		spin_unlock(&HFS_I(inode)->open_dir_lock);
 	}
-	rd->pos = ctx->pos;
+	/*
+	 * Can be done after the list insertion; exclusion with
+	 * hfs_delete_cat() is provided by directory lock.
+	 */
 	memcpy(&rd->key, &fd.key->cat, sizeof(struct hfs_cat_key));
 out:
 	hfs_find_exit(&fd);
@@ -171,7 +171,13 @@ out:
 
 static int hfs_dir_release(struct inode *inode, struct file *file)
 {
-	kfree(file->private_data);
+	struct hfs_readdir_data *rd = file->private_data;
+	if (rd) {
+		spin_lock(&HFS_I(inode)->open_dir_lock);
+		list_del(&rd->list);
+		spin_unlock(&HFS_I(inode)->open_dir_lock);
+		kfree(rd);
+	}
 	return 0;
 }
 

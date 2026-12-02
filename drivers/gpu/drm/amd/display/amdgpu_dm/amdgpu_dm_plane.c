@@ -1336,18 +1336,19 @@ static const struct drm_plane_helper_funcs dm_plane_helper_funcs = {
 
 static void dm_drm_plane_reset(struct drm_plane *plane)
 {
-	struct dm_plane_state *amdgpu_state;
-
-	amdgpu_state = kzalloc(sizeof(*amdgpu_state), GFP_KERNEL);
-	if (!amdgpu_state)
-		return;
+	struct dm_plane_state *amdgpu_state = NULL;
 
 	if (plane->state)
 		plane->funcs->atomic_destroy_state(plane, plane->state);
 
-	__drm_atomic_helper_plane_reset(plane, &amdgpu_state->base);
+	amdgpu_state = kzalloc(sizeof(*amdgpu_state), GFP_KERNEL);
+	WARN_ON(amdgpu_state == NULL);
+
+	if (amdgpu_state)
+		__drm_atomic_helper_plane_reset(plane, &amdgpu_state->base);
 #ifdef CONFIG_DRM_AMD_DC_HDR
-	amdgpu_state->sdr_boost = DEFAULT_SDR_BOOST;
+	if (amdgpu_state)
+		amdgpu_state->sdr_boost = DEFAULT_SDR_BOOST;
 #endif
 }
 

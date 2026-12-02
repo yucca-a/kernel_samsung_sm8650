@@ -392,10 +392,6 @@ struct request_queue *blk_alloc_queue(int node_id, bool alloc_srcu)
 	if (!q)
 		return NULL;
 
-	q->rq_qos_mutex_ptr = kzalloc_node(sizeof(struct mutex), GFP_KERNEL, node_id);
-	if (!q->rq_qos_mutex_ptr)
-		goto fail_q;
-
 	if (alloc_srcu) {
 		blk_queue_flag_set(QUEUE_FLAG_HAS_SRCU, q);
 		if (init_srcu_struct(q->srcu) != 0)
@@ -425,7 +421,6 @@ struct request_queue *blk_alloc_queue(int node_id, bool alloc_srcu)
 	mutex_init(&q->debugfs_mutex);
 	mutex_init(&q->sysfs_lock);
 	mutex_init(&q->sysfs_dir_lock);
-	mutex_init(&queue_rq_qos_mutex(q));
 	spin_lock_init(&q->queue_lock);
 
 	init_waitqueue_head(&q->mq_freeze_wq);
@@ -453,7 +448,6 @@ fail_srcu:
 	if (alloc_srcu)
 		cleanup_srcu_struct(q->srcu);
 fail_q:
-	kfree(q->rq_qos_mutex_ptr);
 	kmem_cache_free(blk_get_queue_kmem_cache(alloc_srcu), q);
 	return NULL;
 }

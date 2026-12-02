@@ -362,10 +362,6 @@ struct dm_target {
 	bool discards_supported:1;
 
 	/*
-	 * Set if this target requires stable data during writeback.
-	 */
-
-	/*
 	 * Set if we need to limit the number of in-flight bios when swapping.
 	 */
 	bool limit_swap_bios:1;
@@ -388,9 +384,8 @@ struct dm_target {
 	 */
 	bool needs_bio_set_dev:1;
 
-	ANDROID_KABI_USE(1, bool needs_stable_writes);
+	ANDROID_KABI_RESERVE(1);
 	ANDROID_KABI_RESERVE(2);
-
 };
 
 void *dm_per_bio_data(struct bio *bio, size_t data_size);
@@ -445,12 +440,10 @@ const char *dm_shift_arg(struct dm_arg_set *as);
  */
 void dm_consume_args(struct dm_arg_set *as, unsigned int num_args);
 
-/*
- *----------------------------------------------------------------
+/*-----------------------------------------------------------------
  * Functions for creating and manipulating mapped devices.
  * Drop the reference with dm_put when you finish with the object.
- *----------------------------------------------------------------
- */
+ *---------------------------------------------------------------*/
 
 /*
  * DM_ANY_MINOR chooses the next available minor number.
@@ -531,11 +524,9 @@ struct queue_limits *dm_get_queue_limits(struct mapped_device *md);
 int dm_get_geometry(struct mapped_device *md, struct hd_geometry *geo);
 int dm_set_geometry(struct mapped_device *md, struct hd_geometry *geo);
 
-/*
- *---------------------------------------------------------------
+/*-----------------------------------------------------------------
  * Functions for manipulating device-mapper tables.
- *---------------------------------------------------------------
- */
+ *---------------------------------------------------------------*/
 
 /*
  * First create an empty table.
@@ -609,11 +600,9 @@ struct dm_table *dm_swap_table(struct mapped_device *md,
  */
 void dm_destroy_crypto_profile(struct blk_crypto_profile *profile);
 
-/*
- *---------------------------------------------------------------
+/*-----------------------------------------------------------------
  * Macros.
- *---------------------------------------------------------------
- */
+ *---------------------------------------------------------------*/
 #define DM_NAME "device-mapper"
 
 #define DM_FMT(fmt) DM_NAME ": " DM_MSG_PREFIX ": " fmt "\n"

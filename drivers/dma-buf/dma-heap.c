@@ -148,31 +148,24 @@ static int dma_heap_open(struct inode *inode, struct file *file)
 	return 0;
 }
 
-static struct dma_buf *dma_heap_ioctl_allocate(struct file *file, void *data)
+static long dma_heap_ioctl_allocate(struct file *file, void *data)
 {
 	struct dma_heap_allocation_data *heap_allocation = data;
 	struct dma_heap *heap = file->private_data;
-	struct dma_buf *dmabuf;
 	int fd;
 
 	if (heap_allocation->fd)
-		return ERR_PTR(-EINVAL);
+		return -EINVAL;
 
-	dmabuf = dma_heap_buffer_alloc(heap, heap_allocation->len,
-				       heap_allocation->fd_flags,
-				       heap_allocation->heap_flags);
-	if (IS_ERR(dmabuf))
-		return dmabuf;
-
-	fd = get_unused_fd_flags(heap_allocation->fd_flags);
-	if (fd < 0) {
-		dma_buf_put(dmabuf);
-		return ERR_PTR(fd);
-	}
+	fd = dma_heap_bufferfd_alloc(heap, heap_allocation->len,
+				     heap_allocation->fd_flags,
+				     heap_allocation->heap_flags);
+	if (fd < 0)
+		return fd;
 
 	heap_allocation->fd = fd;
 
-	return dmabuf;
+	return 0;
 }
 
 static unsigned int dma_heap_ioctl_cmds[] = {
@@ -188,8 +181,6 @@ static long dma_heap_ioctl(struct file *file, unsigned int ucmd,
 	unsigned int in_size, out_size, drv_size, ksize;
 	int nr = _IOC_NR(ucmd);
 	int ret = 0;
-	int fd;
-	struct dma_buf *dmabuf;
 
 	if (nr >= ARRAY_SIZE(dma_heap_ioctl_cmds))
 		return -EINVAL;
@@ -226,28 +217,15 @@ static long dma_heap_ioctl(struct file *file, unsigned int ucmd,
 
 	switch (kcmd) {
 	case DMA_HEAP_IOCTL_ALLOC:
-		dmabuf = dma_heap_ioctl_allocate(file, kdata);
-
-		if (IS_ERR(dmabuf)) {
-			ret = PTR_ERR(dmabuf);
-			break;
-		}
-
-		fd = ((struct dma_heap_allocation_data *)kdata)->fd;
-		if (copy_to_user((void __user *)arg, kdata, out_size) != 0) {
-			put_unused_fd(fd);
-			dma_buf_put(dmabuf);
-			ret = -EFAULT;
-		} else {
-			dma_buf_fd_install(dmabuf, fd);
-		}
-
+		ret = dma_heap_ioctl_allocate(file, kdata);
 		break;
 	default:
 		ret = -ENOTTY;
 		goto err;
 	}
 
+	if (copy_to_user((void __user *)arg, kdata, out_size) != 0)
+		ret = -EFAULT;
 err:
 	if (kdata != stack_kdata)
 		kfree(kdata);

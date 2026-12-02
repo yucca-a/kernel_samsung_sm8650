@@ -719,10 +719,12 @@ static void amd_pmu_enable_event(struct perf_event *event)
 	x86_pmu_enable_event(event);
 }
 
-static void __amd_pmu_enable_all(void)
+static void amd_pmu_enable_all(int added)
 {
 	struct cpu_hw_events *cpuc = this_cpu_ptr(&cpu_hw_events);
 	int idx;
+
+	amd_brs_enable_all();
 
 	for (idx = 0; idx < x86_pmu.num_counters; idx++) {
 		/* only activate events which are marked as active */
@@ -736,12 +738,6 @@ static void __amd_pmu_enable_all(void)
 		if (cpuc->events[idx])
 			amd_pmu_enable_event(cpuc->events[idx]);
 	}
-}
-
-static void amd_pmu_enable_all(int added)
-{
-	amd_brs_enable_all();
-	__amd_pmu_enable_all();
 }
 
 static void amd_pmu_v2_enable_event(struct perf_event *event)
@@ -1497,7 +1493,7 @@ static inline void amd_pmu_reload_virt(void)
 		 * set global enable bits once again
 		 */
 		amd_pmu_v2_disable_all();
-		__amd_pmu_enable_all();
+		amd_pmu_enable_all(0);
 		amd_pmu_v2_enable_all(0);
 		return;
 	}

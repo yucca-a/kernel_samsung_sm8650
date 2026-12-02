@@ -342,19 +342,8 @@ void hl_mem_mgr_fini(struct hl_mem_mgr *mmg)
 				"%s: Buff handle %u for CTX is still alive\n",
 				topic, id);
 	}
-}
 
-/**
- * hl_mem_mgr_idr_destroy() - destroy memory manager IDR.
- * @mmg: parent unified memory manager
- *
- * Destroy the memory manager IDR.
- * Shall be called when IDR is empty and no memory buffers are in use.
- */
-void hl_mem_mgr_idr_destroy(struct hl_mem_mgr *mmg)
-{
-	if (!idr_is_empty(&mmg->handles))
-		dev_crit(mmg->dev, "memory manager IDR is destroyed while it is not empty!\n");
+	/* TODO: can it happen that some buffer is still in use at this point? */
 
 	idr_destroy(&mmg->handles);
 }

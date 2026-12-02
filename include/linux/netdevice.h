@@ -1783,17 +1783,6 @@ enum netdev_ml_priv_type {
 	ML_PRIV_CAN,
 };
 
-#ifndef __GENKSYMS__
-enum netdev_reg_state {
-	NETREG_UNINITIALIZED = 0,
-	NETREG_REGISTERED,	/* completed register_netdevice */
-	NETREG_UNREGISTERING,	/* called unregister_netdevice */
-	NETREG_UNREGISTERED,	/* completed unregister todo */
-	NETREG_RELEASED,	/* called free_netdev */
-	NETREG_DUMMY,		/* dummy device for NAPI poll */
-};
-#endif
-
 /**
  *	struct net_device - The DEVICE structure.
  *
@@ -1967,8 +1956,6 @@ enum netdev_reg_state {
  *	@qdisc_hash:		qdisc hash table
  *	@watchdog_timeo:	Represents the timeout that is used by
  *				the watchdog (see dev_watchdog())
- *	@watchdog_lock:		protect watchdog_ref_held
- *	@watchdog_ref_held:	True if the watchdog device ref is taken.
  *	@watchdog_timer:	List of timers
  *
  *	@proto_down_reason:	reason a netdev interface is held down
@@ -2316,7 +2303,6 @@ struct net_device {
 
 	struct list_head	link_watch_list;
 
-#ifdef __GENKSYMS__
 	enum { NETREG_UNINITIALIZED=0,
 	       NETREG_REGISTERED,	/* completed register_netdevice */
 	       NETREG_UNREGISTERING,	/* called unregister_netdevice */
@@ -2324,9 +2310,6 @@ struct net_device {
 	       NETREG_RELEASED,		/* called free_netdev */
 	       NETREG_DUMMY,		/* dummy device for NAPI poll */
 	} reg_state:8;
-#else
-	u8 reg_state;
-#endif
 
 	bool dismantle;
 
@@ -2423,7 +2406,7 @@ struct net_device {
 	netdevice_tracker	dev_registered_tracker;
 	struct rtnl_hw_stats64	*offload_xstats_l3;
 
-	ANDROID_KABI_USE2(1, spinlock_t watchdog_lock, bool watchdog_ref_held);
+	ANDROID_KABI_RESERVE(1);
 	ANDROID_KABI_RESERVE(2);
 	ANDROID_KABI_RESERVE(3);
 	ANDROID_KABI_RESERVE(4);
@@ -5222,9 +5205,7 @@ static inline bool netdev_unregistering(const struct net_device *dev)
 
 static inline const char *netdev_reg_state(const struct net_device *dev)
 {
-	u8 reg_state = READ_ONCE(dev->reg_state);
-
-	switch (reg_state) {
+	switch (dev->reg_state) {
 	case NETREG_UNINITIALIZED: return " (uninitialized)";
 	case NETREG_REGISTERED: return "";
 	case NETREG_UNREGISTERING: return " (unregistering)";
@@ -5233,7 +5214,7 @@ static inline const char *netdev_reg_state(const struct net_device *dev)
 	case NETREG_DUMMY: return " (dummy)";
 	}
 
-	WARN_ONCE(1, "%s: unknown reg_state %d\n", dev->name, reg_state);
+	WARN_ONCE(1, "%s: unknown reg_state %d\n", dev->name, dev->reg_state);
 	return " (unknown)";
 }
 

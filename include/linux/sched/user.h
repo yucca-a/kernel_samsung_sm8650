@@ -26,9 +26,8 @@ struct user_struct {
 
 #if defined(CONFIG_PERF_EVENTS) || defined(CONFIG_BPF_SYSCALL) || \
 	defined(CONFIG_NET) || defined(CONFIG_IO_URING) || \
-	defined(CONFIG_VFIO_PCI_ZDEV_KVM) || IS_ENABLED(CONFIG_IOMMUFD) || \
-	defined(CONFIG_SECRETMEM)
-	atomic_long_t locked_vm;	/* pinned pages charged to RLIMIT_MEMLOCK */
+	defined(CONFIG_VFIO_PCI_ZDEV_KVM) || IS_ENABLED(CONFIG_IOMMUFD)
+	atomic_long_t locked_vm;
 #endif
 #ifdef CONFIG_WATCH_QUEUE
 	atomic_t nr_watches;	/* The number of watches this user currently has */
@@ -38,11 +37,7 @@ struct user_struct {
 	struct ratelimit_state ratelimit;
 	ANDROID_OEM_DATA_ARRAY(1, 2);
 
-	#ifdef CONFIG_PERF_EVENTS
-	ANDROID_KABI_USE(1, atomic_long_t perf_mlock);
-#else
 	ANDROID_KABI_RESERVE(1);
-#endif
 	ANDROID_KABI_RESERVE(2);
 };
 

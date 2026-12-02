@@ -202,14 +202,6 @@ static void flow_offload_route_release(struct flow_offload *flow)
 	nft_flow_dst_release(flow, FLOW_OFFLOAD_DIR_REPLY);
 }
 
-static void flow_offload_free_rcu(struct rcu_head *rcu_head)
-{
-	struct flow_offload *flow = container_of(rcu_head, struct flow_offload, rcu_head);
-
-	nf_ct_put(flow->ct);
-	kfree(flow);
-}
-
 void flow_offload_free(struct flow_offload *flow)
 {
 	switch (flow->type) {
@@ -219,7 +211,8 @@ void flow_offload_free(struct flow_offload *flow)
 	default:
 		break;
 	}
-	call_rcu(&flow->rcu_head, flow_offload_free_rcu);
+	nf_ct_put(flow->ct);
+	kfree_rcu(flow, rcu_head);
 }
 EXPORT_SYMBOL_GPL(flow_offload_free);
 
@@ -684,7 +677,6 @@ out_offload:
 
 static void __exit nf_flow_table_module_exit(void)
 {
-	rcu_barrier();
 	nf_flow_table_offload_exit();
 	unregister_pernet_subsys(&nf_flow_table_net_ops);
 }

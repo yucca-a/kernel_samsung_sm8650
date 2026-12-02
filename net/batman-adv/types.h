@@ -2296,7 +2296,7 @@ struct batadv_dat_entry {
 	__be32 ip;
 
 	/** @mac_addr: the MAC address associated to the stored IPv4 */
-	atomic64_t mac_addr;
+	u8 mac_addr[ETH_ALEN];
 
 	/** @vid: the vlan ID associated to this entry */
 	unsigned short vid;

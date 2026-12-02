@@ -416,12 +416,8 @@ tls_offload_ctx_tx(const struct tls_context *tls_ctx)
 
 static inline bool tls_sw_has_ctx_tx(const struct sock *sk)
 {
-	struct tls_context *ctx;
+	struct tls_context *ctx = tls_get_ctx(sk);
 
-	if (!sk_is_inet(sk) || !inet_sk(sk)->is_icsk)
-		return false;
-
-	ctx = tls_get_ctx(sk);
 	if (!ctx)
 		return false;
 	return !!tls_sw_ctx_tx(ctx);
@@ -429,12 +425,8 @@ static inline bool tls_sw_has_ctx_tx(const struct sock *sk)
 
 static inline bool tls_sw_has_ctx_rx(const struct sock *sk)
 {
-	struct tls_context *ctx;
+	struct tls_context *ctx = tls_get_ctx(sk);
 
-	if (!sk_is_inet(sk) || !inet_sk(sk)->is_icsk)
-		return false;
-
-	ctx = tls_get_ctx(sk);
 	if (!ctx)
 		return false;
 	return !!tls_sw_ctx_rx(ctx);

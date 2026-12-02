@@ -14,6 +14,7 @@
  * @buffer:	pointer to the buffer
  * @size:	size of the buffer
  * @len:	the amount of data inside the buffer
+ * @readpos:	The next position to read in the buffer.
  */
 struct seq_buf {
 	char			*buffer;
@@ -22,18 +23,10 @@ struct seq_buf {
 	loff_t			readpos;
 };
 
-#define DECLARE_SEQ_BUF(NAME, SIZE)			\
-	struct seq_buf NAME = {				\
-		.buffer = (char[SIZE]) { 0 },		\
-		.size = SIZE,				\
-	}
-
 static inline void seq_buf_clear(struct seq_buf *s)
 {
 	s->len = 0;
 	s->readpos = 0;
-	if (s->size)
-		s->buffer[0] = '\0';
 }
 
 static inline void
@@ -79,8 +72,8 @@ static inline unsigned int seq_buf_used(struct seq_buf *s)
 }
 
 /**
- * seq_buf_str - get %NUL-terminated C string from seq_buf
- * @s: the seq_buf handle
+ * seq_buf_terminate - Make sure buffer is nul terminated
+ * @s: the seq_buf descriptor to terminate.
  *
  * This makes sure that the buffer in @s is nul terminated and
  * safe to read as a string.
@@ -91,20 +84,16 @@ static inline unsigned int seq_buf_used(struct seq_buf *s)
  *
  * After this function is called, s->buffer is safe to use
  * in string operations.
- *
- * Returns @s->buf after making sure it is terminated.
  */
-static inline const char *seq_buf_str(struct seq_buf *s)
+static inline void seq_buf_terminate(struct seq_buf *s)
 {
 	if (WARN_ON(s->size == 0))
-		return "";
+		return;
 
 	if (seq_buf_buffer_left(s))
 		s->buffer[s->len] = 0;
 	else
 		s->buffer[s->size - 1] = 0;
-
-	return s->buffer;
 }
 
 /**
@@ -153,9 +142,8 @@ int seq_buf_printf(struct seq_buf *s, const char *fmt, ...);
 extern __printf(2, 0)
 int seq_buf_vprintf(struct seq_buf *s, const char *fmt, va_list args);
 extern int seq_buf_print_seq(struct seq_file *m, struct seq_buf *s);
-extern int seq_buf_to_user(struct seq_buf *s, char __user *ubuf, int cnt);
-extern int seq_buf_to_user_at(struct seq_buf *s, char __user *ubuf,
-			   size_t start, int cnt);
+extern int seq_buf_to_user(struct seq_buf *s, char __user *ubuf,
+			   int cnt);
 extern int seq_buf_puts(struct seq_buf *s, const char *str);
 extern int seq_buf_putc(struct seq_buf *s, unsigned char c);
 extern int seq_buf_putmem(struct seq_buf *s, const void *mem, unsigned int len);
@@ -170,7 +158,5 @@ extern int seq_buf_hex_dump(struct seq_buf *s, const char *prefix_str,
 extern int
 seq_buf_bprintf(struct seq_buf *s, const char *fmt, const u32 *binary);
 #endif
-
-void seq_buf_do_printk(struct seq_buf *s, const char *lvl);
 
 #endif /* _LINUX_SEQ_BUF_H */

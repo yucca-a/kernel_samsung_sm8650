@@ -65,7 +65,7 @@ rm -f localversion
 # while preserving vendor-compatible HUGEPAGE_POOL, KNOX_NCM, SKB_TRACER, UDMABUF, INTEGRITY,
 # MODULE_SIG (non-enforcing), and module-form ZRAM/ZSMALLOC.
 COMMON_DISABLE="-d REKERNEL_LEGACY_NETLINK -d REKERNEL_NETWORK -d BBG_BLOCK_BOOT -d BBG_BLOCK_RECOVERY \
-  -d UH -d RKP -d KDP -d KDP_CRED -d KDP_NS -d SECURITY_DEFEX -d FIVE -d GAF -d GAF_V6 \
+  -d UH -d RKP -d KDP -d KDP_CRED -d KDP_NS -d SECURITY_DEFEX -d FIVE -d GAF -d GAF_V6 -d INTEGRITY_SIGNATURE \
   -d LTO_CLANG_FULL -d LTO_CLANG_THIN"
 PLATFORM_ALIGN="-e LTO_NONE -m ZSMALLOC -m ZRAM -e UDMABUF -e SKB_TRACER -e HUGEPAGE_POOL -e KNOX_NCM -e INTEGRITY"
 
@@ -144,7 +144,7 @@ if [ "${PACK:-0}" = "1" ]; then
     -e "s/^kernel\.string=.*/kernel.string=SM8650 LKM ${REL} by Yucca_A/" "$ak"
   rm -f "$ZIP"
   ( cd "$WORK" && zip -r9 "$ZIP" . -x '*.git*' '*.zip' >/dev/null )
-  kernel_publish_zip "$ZIP"
+  kernel_publish_artifact "$ZIP"
   echo "=== packed: $ZIP ($(du -h "$ZIP" | cut -f1)) ==="
 fi
 

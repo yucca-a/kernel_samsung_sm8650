@@ -121,24 +121,12 @@ struct devlink_port {
 	struct list_head region_list;
 	struct devlink *devlink;
 	unsigned int index;
-	spinlock_t type_lock; /* Protects type and type_eth/ib
-			       * structures consistency.
+	spinlock_t type_lock; /* Protects type and type_dev
+			       * pointer consistency.
 			       */
 	enum devlink_port_type type;
 	enum devlink_port_type desired_type;
-#ifdef __GENKSYMS__
 	void *type_dev;
-#else
-	union {
-		void *type_dev;
-		struct {
-			struct net_device *netdev;
-		} type_eth;
-		struct {
-			struct ib_device *ibdev;
-		} type_ib;
-	};
-#endif
 	struct devlink_port_attrs attrs;
 	u8 attrs_set:1,
 	   switch_port:1,

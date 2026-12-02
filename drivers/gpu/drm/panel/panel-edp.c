@@ -830,13 +830,6 @@ exit:
 	return ret;
 }
 
-static void panel_edp_put_adapter(void *_adap)
-{
-	struct i2c_adapter *adap = _adap;
-
-	put_device(&adap->dev);
-}
-
 static int panel_edp_probe(struct device *dev, const struct panel_desc *desc,
 			   struct drm_dp_aux *aux)
 {
@@ -884,11 +877,6 @@ static int panel_edp_probe(struct device *dev, const struct panel_desc *desc,
 
 		if (!panel->ddc)
 			return -EPROBE_DEFER;
-
-		err = devm_add_action_or_reset(dev, panel_edp_put_adapter,
-					       panel->ddc);
-		if (err)
-			return err;
 	} else if (aux) {
 		panel->ddc = &aux->ddc;
 	}
@@ -902,7 +890,7 @@ static int panel_edp_probe(struct device *dev, const struct panel_desc *desc,
 
 	err = drm_panel_of_backlight(&panel->base);
 	if (err)
-		return err;
+		goto err_finished_ddc_init;
 
 	/*
 	 * We use runtime PM for prepare / unprepare since those power the panel
@@ -943,6 +931,9 @@ static int panel_edp_probe(struct device *dev, const struct panel_desc *desc,
 err_finished_pm_runtime:
 	pm_runtime_dont_use_autosuspend(dev);
 	pm_runtime_disable(dev);
+err_finished_ddc_init:
+	if (panel->ddc && (!panel->aux || panel->ddc != &panel->aux->ddc))
+		put_device(&panel->ddc->dev);
 
 	return err;
 }
@@ -957,6 +948,8 @@ static int panel_edp_remove(struct device *dev)
 
 	pm_runtime_dont_use_autosuspend(dev);
 	pm_runtime_disable(dev);
+	if (panel->ddc && (!panel->aux || panel->ddc != &panel->aux->ddc))
+		put_device(&panel->ddc->dev);
 
 	kfree(panel->edid);
 	panel->edid = NULL;

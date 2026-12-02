@@ -78,8 +78,7 @@ static int nft_objref_init(const struct nft_ctx *ctx,
 	return 0;
 }
 
-static int nft_objref_dump(struct sk_buff *skb,
-			   const struct nft_expr *expr, bool reset)
+static int nft_objref_dump(struct sk_buff *skb, const struct nft_expr *expr)
 {
 	const struct nft_object *obj = nft_objref_priv(expr);
 
@@ -189,8 +188,7 @@ static int nft_objref_map_init(const struct nft_ctx *ctx,
 	return 0;
 }
 
-static int nft_objref_map_dump(struct sk_buff *skb,
-			       const struct nft_expr *expr, bool reset)
+static int nft_objref_map_dump(struct sk_buff *skb, const struct nft_expr *expr)
 {
 	const struct nft_objref_map *priv = nft_expr_priv(expr);
 

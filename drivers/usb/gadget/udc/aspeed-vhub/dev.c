@@ -281,7 +281,7 @@ static int ast_vhub_udc_wakeup(struct usb_gadget* gadget)
 	int rc = -EINVAL;
 
 	spin_lock_irqsave(&d->vhub->lock, flags);
-	if (!d->wakeup_en || !d->registered)
+	if (!d->wakeup_en)
 		goto err;
 
 	DDBG(d, "Device initiated wakeup\n");

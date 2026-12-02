@@ -22,7 +22,6 @@ trace_seq_init(struct trace_seq *s)
 {
 	seq_buf_init(&s->seq, s->buffer, PAGE_SIZE);
 	s->full = 0;
-	s->seq.readpos = 0;
 }
 
 /**

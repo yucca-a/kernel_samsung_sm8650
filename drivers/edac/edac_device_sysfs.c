@@ -90,21 +90,14 @@ static ssize_t edac_device_ctl_poll_msec_store(struct edac_device_ctl_info
 					*ctl_info, const char *data,
 					size_t count)
 {
-	unsigned int value;
-	int ret;
+	unsigned long value;
 
 	/* get the value and enforce that it is non-zero, must be at least
 	 * one millisecond for the delay period, between scans
 	 * Then cancel last outstanding delay for the work request
 	 * and set a new one.
 	 */
-	ret = kstrtouint(data, 0, &value);
-	if (ret < 0)
-		return ret;
-
-	if (value < 1)
-		return -EINVAL;
-
+	value = simple_strtoul(data, NULL, 0);
 	edac_device_reset_delay_period(ctl_info, value);
 
 	return count;

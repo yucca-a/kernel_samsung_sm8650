@@ -536,6 +536,12 @@ static int rcar_thermal_probe(struct platform_device *pdev)
 						1, 0, priv,
 						&rcar_thermal_zone_ops, NULL, 0,
 						idle);
+
+			ret = thermal_zone_device_enable(priv->zone);
+			if (ret) {
+				thermal_zone_device_unregister(priv->zone);
+				priv->zone = ERR_PTR(ret);
+			}
 		}
 		if (IS_ERR(priv->zone)) {
 			dev_err(dev, "can't register thermal zone\n");
@@ -544,12 +550,16 @@ static int rcar_thermal_probe(struct platform_device *pdev)
 			goto error_unregister;
 		}
 
-		if (chip->use_of_thermal)
+		if (chip->use_of_thermal) {
+			/*
+			 * thermal_zone doesn't enable hwmon as default,
+			 * but, enable it here to keep compatible
+			 */
+			priv->zone->tzp->no_hwmon = false;
 			ret = thermal_add_hwmon_sysfs(priv->zone);
-		else
-			ret = thermal_zone_device_enable(priv->zone);
-		if (ret)
-			goto error_unregister;
+			if (ret)
+				goto error_unregister;
+		}
 
 		rcar_thermal_irq_enable(priv);
 

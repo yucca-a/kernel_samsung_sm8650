@@ -414,11 +414,7 @@ static int atlas_buffer_postenable(struct iio_dev *indio_dev)
 	if (ret)
 		return ret;
 
-	ret = atlas_set_interrupt(data, true);
-	if (ret)
-		pm_runtime_put_autosuspend(&data->client->dev);
-
-	return ret;
+	return atlas_set_interrupt(data, true);
 }
 
 static int atlas_buffer_predisable(struct iio_dev *indio_dev)

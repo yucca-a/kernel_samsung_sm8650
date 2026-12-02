@@ -1118,9 +1118,8 @@ static inline int usb_make_path(struct usb_device *dev, char *buf, size_t size)
 /* ----------------------------------------------------------------------- */
 
 /* Stuff for dynamic usb ids */
-extern struct mutex usb_dynids_lock;
 struct usb_dynids {
-	spinlock_t lock; /* legacy slot; updates now use usb_dynids_lock */
+	spinlock_t lock;
 	struct list_head list;
 };
 
@@ -1137,6 +1136,16 @@ extern ssize_t usb_store_new_id(struct usb_dynids *dynids,
 extern ssize_t usb_show_dynids(struct usb_dynids *dynids, char *buf);
 
 /**
+ * struct usbdrv_wrap - wrapper for driver-model structure
+ * @driver: The driver-model core driver structure.
+ * @for_devices: Non-zero for device drivers, 0 for interface drivers.
+ */
+struct usbdrv_wrap {
+	struct device_driver driver;
+	int for_devices;
+};
+
+/**
  * struct usb_driver - identifies USB interface driver to usbcore
  * @name: The driver name should be unique among USB drivers,
  *	and should normally be the same as the module name.
@@ -1146,8 +1155,7 @@ extern ssize_t usb_show_dynids(struct usb_dynids *dynids, char *buf);
  *	interface.  It may also use usb_set_interface() to specify the
  *	appropriate altsetting.  If unwilling to manage the interface,
  *	return -ENODEV, if genuine IO errors occurred, an appropriate
- *	negative errno value.  The usb_device_id parameter is only valid during
- *	probe.
+ *	negative errno value.
  * @disconnect: Called when the interface is no longer accessible, usually
  *	because its device has been (or is being) disconnected or the
  *	driver module is being unloaded.
@@ -1177,7 +1185,7 @@ extern ssize_t usb_show_dynids(struct usb_dynids *dynids, char *buf);
  *	is bound to the driver.
  * @dynids: used internally to hold the list of dynamically added device
  *	ids for this driver.
- * @driver: The driver-model core driver structure.
+ * @drvwrap: Driver-model core structure wrapper.
  * @no_dynamic_id: if set to 1, the USB core will not allow dynamic ids to be
  *	added to this driver by preventing the sysfs file from being created.
  * @supports_autosuspend: if set to 0, the USB core will not allow autosuspend
@@ -1203,11 +1211,6 @@ extern ssize_t usb_show_dynids(struct usb_dynids *dynids, char *buf);
  * well as forcing all pending I/O requests to complete (by unlinking
  * them as necessary, and blocking until the unlinks complete).
  */
-struct usbdrv_wrap {
-	struct device_driver driver;
-	int for_devices;
-};
-
 struct usb_driver {
 	const char *name;
 
@@ -1230,17 +1233,7 @@ struct usb_driver {
 	const struct attribute_group **dev_groups;
 
 	struct usb_dynids dynids;
-#ifdef __GENKSYMS__
 	struct usbdrv_wrap drvwrap;
-#else
-	union {
-		struct usbdrv_wrap drvwrap;
-		struct {
-			struct device_driver driver;
-			int legacy_for_devices;
-		};
-	};
-#endif
 	unsigned int no_dynamic_id:1;
 	unsigned int supports_autosuspend:1;
 	unsigned int disable_hub_initiated_lpm:1;
@@ -1251,7 +1244,7 @@ struct usb_driver {
 	ANDROID_KABI_RESERVE(3);
 	ANDROID_KABI_RESERVE(4);
 };
-#define	to_usb_driver(d) container_of_const(d, struct usb_driver, driver)
+#define	to_usb_driver(d) container_of(d, struct usb_driver, drvwrap.driver)
 
 /**
  * struct usb_device_driver - identifies USB device driver to usbcore
@@ -1269,7 +1262,7 @@ struct usb_driver {
  * @resume: Called when the device is being resumed by the system.
  * @dev_groups: Attributes attached to the device that will be created once it
  *	is bound to the driver.
- * @driver: The driver-model core driver structure.
+ * @drvwrap: Driver-model core structure wrapper.
  * @id_table: used with @match() to select better matching driver at
  * 	probe() time.
  * @supports_autosuspend: if set to 0, the USB core will not allow autosuspend
@@ -1278,7 +1271,7 @@ struct usb_driver {
  *	resume and suspend functions will be called in addition to the driver's
  *	own, so this part of the setup does not need to be replicated.
  *
- * USB drivers must provide all the fields listed above except driver,
+ * USB drivers must provide all the fields listed above except drvwrap,
  * match, and id_table.
  */
 struct usb_device_driver {
@@ -1291,23 +1284,13 @@ struct usb_device_driver {
 	int (*suspend) (struct usb_device *udev, pm_message_t message);
 	int (*resume) (struct usb_device *udev, pm_message_t message);
 	const struct attribute_group **dev_groups;
-#ifdef __GENKSYMS__
 	struct usbdrv_wrap drvwrap;
-#else
-	union {
-		struct usbdrv_wrap drvwrap;
-		struct {
-			struct device_driver driver;
-			int legacy_for_devices;
-		};
-	};
-#endif
 	const struct usb_device_id *id_table;
 	unsigned int supports_autosuspend:1;
 	unsigned int generic_subclass:1;
 };
 #define	to_usb_device_driver(d) container_of(d, struct usb_device_driver, \
-		driver)
+		drvwrap.driver)
 
 /**
  * struct usb_class_driver - identifies a USB driver that wants to use the USB major number

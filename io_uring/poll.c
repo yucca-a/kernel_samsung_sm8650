@@ -239,14 +239,12 @@ enum {
 static int io_poll_check_events(struct io_kiocb *req, bool *locked)
 {
 	struct io_ring_ctx *ctx = req->ctx;
-	bool again;
 	int v;
 
 	if (unlikely(io_should_terminate_tw(ctx)))
 		return -ECANCELED;
 
 	do {
-		again = false;
 		v = atomic_read(&req->poll_refs);
 
 		/* tw handler should be the owner, and so have some references */
@@ -307,17 +305,10 @@ static int io_poll_check_events(struct io_kiocb *req, bool *locked)
 		} else {
 			int ret;
 
-			/*
-			 * Multiple refs and HUP, ensure we loop once more. Drop
-			 * down to one ref now, so the next pass ends unless a
-			 * wake up came in.
-			 */
+			/* multiple refs and HUP, ensure we loop once more */
 			if ((req->cqe.res & (POLLHUP | POLLRDHUP)) &&
-			    (v & IO_POLL_REF_MASK) != 1) {
-				atomic_sub((v & IO_POLL_REF_MASK) - 1,
-					   &req->poll_refs);
-				again = true;
-			}
+			    (v & IO_POLL_REF_MASK) != 1)
+				v--;
 			ret = io_poll_issue(req, locked);
 			io_kbuf_recycle(req, 0);
 
@@ -334,8 +325,8 @@ static int io_poll_check_events(struct io_kiocb *req, bool *locked)
 		 * Release all references, retry if someone tried to restart
 		 * task_work while we were executing it.
 		 */
-		v &= IO_POLL_REF_MASK;
-	} while (again || atomic_cmpxchg(&req->poll_refs, v, 0) != v);
+	} while (atomic_sub_return(v & IO_POLL_REF_MASK, &req->poll_refs) &
+					IO_POLL_REF_MASK);
 
 	return IOU_POLL_NO_ACTION;
 }
@@ -660,17 +651,6 @@ static int __io_arm_poll_handler(struct io_kiocb *req,
 	}
 
 	io_poll_add_hash(req);
-
-	/*
-	 * Whoever tried to cancel the request while io-wq was running it has
-	 * flagged the work item. If it searched the hash table before the
-	 * request got there it found nothing, and it won't come back. Both
-	 * the search and the insertion are done with the hash bucket lock
-	 * held, and the flag is set before the search. If the search came
-	 * first, the flag is visible by now.
-	 */
-	if (ipt->owning && (req->work.flags & IO_WQ_WORK_CANCEL))
-		io_poll_mark_cancelled(req);
 
 	if (mask && (poll->events & EPOLLET) &&
 	    io_poll_can_finish_inline(req, ipt)) {
@@ -1007,18 +987,6 @@ int io_poll_add(struct io_kiocb *req, unsigned int issue_flags)
 	 */
 	if (req->ctx->flags & (IORING_SETUP_SQPOLL|IORING_SETUP_SINGLE_ISSUER))
 		req->flags |= REQ_F_HASH_LOCKED;
-
-	/*
-	 * A poll update or a spurious wake up arms the request again. Forget
-	 * the entries of the previous round like io_arm_apoll() does, a stale
-	 * second entry would be taken for a third wait queue.
-	 */
-	if (req_has_async_data(req)) {
-		kfree(req->async_data);
-		req->async_data = NULL;
-		req->flags &= ~REQ_F_ASYNC_DATA;
-	}
-	req->flags &= ~(REQ_F_SINGLE_POLL | REQ_F_DOUBLE_POLL);
 
 	ret = __io_arm_poll_handler(req, poll, &ipt, poll->events, issue_flags);
 	if (ret > 0) {

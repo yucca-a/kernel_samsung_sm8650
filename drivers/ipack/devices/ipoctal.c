@@ -10,7 +10,6 @@
 #include <linux/device.h>
 #include <linux/module.h>
 #include <linux/interrupt.h>
-#include <linux/kref.h>
 #include <linux/sched.h>
 #include <linux/tty.h>
 #include <linux/serial.h>
@@ -25,8 +24,6 @@
 #define IP_OCTAL_NB_BLOCKS          4
 
 static const struct tty_operations ipoctal_fops;
-
-static void ipoctal_release(struct kref *kref);
 
 struct ipoctal_channel {
 	struct ipoctal_stats		stats;
@@ -52,9 +49,6 @@ struct ipoctal {
 	struct tty_driver		*tty_drv;
 	u8 __iomem			*mem8_space;
 	u8 __iomem			*int_space;
-	struct kref			kref;
-	struct module			*carrier_owner;
-	bool				removed;
 };
 
 static inline struct ipoctal *chan_to_ipoctal(struct ipoctal_channel *chan,
@@ -76,14 +70,8 @@ static void ipoctal_reset_channel(struct ipoctal_channel *channel)
 static int ipoctal_port_activate(struct tty_port *port, struct tty_struct *tty)
 {
 	struct ipoctal_channel *channel;
-	struct ipoctal *ipoctal;
 
 	channel = dev_get_drvdata(tty->dev);
-	ipoctal = chan_to_ipoctal(channel, tty->index);
-
-
-	if (ipoctal->removed)
-		return -ENODEV;
 
 	/*
 	 * Enable RX. TX will be enabled when
@@ -107,7 +95,6 @@ static int ipoctal_install(struct tty_driver *driver, struct tty_struct *tty)
 	if (res)
 		goto err_put_carrier;
 
-	kref_get(&ipoctal->kref);
 	tty->driver_data = channel;
 
 	return 0;
@@ -171,7 +158,9 @@ static int ipoctal_get_icount(struct tty_struct *tty,
 static void ipoctal_irq_rx(struct ipoctal_channel *channel, u8 sr)
 {
 	struct tty_port *port = &channel->tty_port;
-	u8 isr, value, flag;
+	unsigned char value;
+	unsigned char flag;
+	u8 isr;
 
 	do {
 		value = ioread8(&channel->regs->r.rhr);
@@ -213,8 +202,8 @@ static void ipoctal_irq_rx(struct ipoctal_channel *channel, u8 sr)
 
 static void ipoctal_irq_tx(struct ipoctal_channel *channel)
 {
+	unsigned char value;
 	unsigned int *pointer_write = &channel->pointer_write;
-	u8 value;
 
 	if (channel->nb_bytes == 0)
 		return;
@@ -447,11 +436,12 @@ err_put_driver:
 	return res;
 }
 
-static inline size_t ipoctal_copy_write_buffer(struct ipoctal_channel *channel,
-					       const u8 *buf, size_t count)
+static inline int ipoctal_copy_write_buffer(struct ipoctal_channel *channel,
+					    const unsigned char *buf,
+					    int count)
 {
 	unsigned long flags;
-	size_t i;
+	int i;
 	unsigned int *pointer_read = &channel->pointer_read;
 
 	/* Copy the bytes from the user buffer to the internal one */
@@ -469,15 +459,11 @@ static inline size_t ipoctal_copy_write_buffer(struct ipoctal_channel *channel,
 	return i;
 }
 
-static int ipoctal_write_tty(struct tty_struct *tty, const u8 *buf, int count)
+static int ipoctal_write_tty(struct tty_struct *tty,
+			     const unsigned char *buf, int count)
 {
 	struct ipoctal_channel *channel = tty->driver_data;
-	struct ipoctal *ipoctal = chan_to_ipoctal(channel, tty->index);
-	size_t char_copied;
-
-
-	if (ipoctal->removed || !channel->tty_port.xmit_buf)
-		return 0;
+	unsigned int char_copied;
 
 	char_copied = ipoctal_copy_write_buffer(channel, buf, count);
 
@@ -518,12 +504,7 @@ static void ipoctal_set_termios(struct tty_struct *tty,
 	unsigned char mr2 = 0;
 	unsigned char csr = 0;
 	struct ipoctal_channel *channel = tty->driver_data;
-	struct ipoctal *ipoctal = chan_to_ipoctal(channel, tty->index);
 	speed_t baud;
-
-
-	if (ipoctal->removed)
-		return;
 
 	cflag = tty->termios.c_cflag;
 
@@ -653,14 +634,8 @@ static void ipoctal_hangup(struct tty_struct *tty)
 {
 	unsigned long flags;
 	struct ipoctal_channel *channel = tty->driver_data;
-	struct ipoctal *ipoctal;
 
 	if (channel == NULL)
-		return;
-
-	ipoctal = chan_to_ipoctal(channel, tty->index);
-
-	if (ipoctal->removed)
 		return;
 
 	spin_lock_irqsave(&channel->lock, flags);
@@ -679,14 +654,8 @@ static void ipoctal_hangup(struct tty_struct *tty)
 static void ipoctal_shutdown(struct tty_struct *tty)
 {
 	struct ipoctal_channel *channel = tty->driver_data;
-	struct ipoctal *ipoctal;
 
 	if (channel == NULL)
-		return;
-
-	ipoctal = chan_to_ipoctal(channel, tty->index);
-
-	if (ipoctal->removed)
 		return;
 
 	ipoctal_reset_channel(channel);
@@ -698,9 +667,8 @@ static void ipoctal_cleanup(struct tty_struct *tty)
 	struct ipoctal_channel *channel = tty->driver_data;
 	struct ipoctal *ipoctal = chan_to_ipoctal(channel, tty->index);
 
-	/* release the carrier driver via cached owner */
-	module_put(ipoctal->carrier_owner);
-	kref_put(&ipoctal->kref, ipoctal_release);
+	/* release the carrier driver */
+	ipack_put_carrier(ipoctal->dev);
 }
 
 static const struct tty_operations ipoctal_fops = {
@@ -718,13 +686,6 @@ static const struct tty_operations ipoctal_fops = {
 	.cleanup =              ipoctal_cleanup,
 };
 
-static void ipoctal_release(struct kref *kref)
-{
-	struct ipoctal *ipoctal = container_of(kref, struct ipoctal, kref);
-
-	kfree(ipoctal);
-}
-
 static int ipoctal_probe(struct ipack_device *dev)
 {
 	int res;
@@ -734,10 +695,7 @@ static int ipoctal_probe(struct ipack_device *dev)
 	if (ipoctal == NULL)
 		return -ENOMEM;
 
-	kref_init(&ipoctal->kref);
-
 	ipoctal->dev = dev;
-	ipoctal->carrier_owner = dev->bus->owner;
 	res = ipoctal_inst_slot(ipoctal, dev->bus->bus_nr, dev->slot);
 	if (res)
 		goto out_uninst;
@@ -746,15 +704,13 @@ static int ipoctal_probe(struct ipack_device *dev)
 	return 0;
 
 out_uninst:
-	kref_put(&ipoctal->kref, ipoctal_release);
+	kfree(ipoctal);
 	return res;
 }
 
 static void __ipoctal_remove(struct ipoctal *ipoctal)
 {
 	int i;
-
-	ipoctal->removed = true;
 
 	ipoctal->dev->bus->ops->free_irq(ipoctal->dev);
 
@@ -772,7 +728,7 @@ static void __ipoctal_remove(struct ipoctal *ipoctal)
 	tty_unregister_driver(ipoctal->tty_drv);
 	kfree(ipoctal->tty_drv->name);
 	tty_driver_kref_put(ipoctal->tty_drv);
-	kref_put(&ipoctal->kref, ipoctal_release);
+	kfree(ipoctal);
 }
 
 static void ipoctal_remove(struct ipack_device *idev)

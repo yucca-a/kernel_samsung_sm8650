@@ -639,8 +639,7 @@ send_midi_event(struct seq_oss_devinfo *dp, struct snd_seq_event *ev, struct seq
  *        non-zero : invalid - ignored
  */
 int
-snd_seq_oss_midi_putc(struct seq_oss_devinfo *dp, int dev, unsigned char c,
-		      struct snd_seq_event *ev, snd_use_lock_t **lockp)
+snd_seq_oss_midi_putc(struct seq_oss_devinfo *dp, int dev, unsigned char c, struct snd_seq_event *ev)
 {
 	struct seq_oss_midi *mdev;
 
@@ -649,8 +648,7 @@ snd_seq_oss_midi_putc(struct seq_oss_devinfo *dp, int dev, unsigned char c,
 		return -ENODEV;
 	if (snd_midi_event_encode_byte(mdev->coder, c, ev)) {
 		snd_seq_oss_fill_addr(dp, ev, mdev->client, mdev->port);
-		/* the caller must release this later */
-		*lockp = &mdev->use_lock;
+		snd_use_lock_free(&mdev->use_lock);
 		return 0;
 	}
 	snd_use_lock_free(&mdev->use_lock);

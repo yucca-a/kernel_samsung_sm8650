@@ -421,23 +421,25 @@ static void recover_worker(struct kthread_work *work)
 		msm_update_fence(ring->fctx, fence);
 	}
 
-	gpu->funcs->recover(gpu);
+	if (msm_gpu_active(gpu)) {
+		/* retire completed submits, plus the one that hung: */
+		retire_submits(gpu);
 
-	/* retire completed submits, plus the one that hung: */
-	retire_submits(gpu);
+		gpu->funcs->recover(gpu);
 
-	/*
-	 * Replay all remaining submits starting with highest priority
-	 * ring
-	 */
-	for (i = 0; i < gpu->nr_rings; i++) {
-		struct msm_ringbuffer *ring = gpu->rb[i];
-		unsigned long flags;
+		/*
+		 * Replay all remaining submits starting with highest priority
+		 * ring
+		 */
+		for (i = 0; i < gpu->nr_rings; i++) {
+			struct msm_ringbuffer *ring = gpu->rb[i];
+			unsigned long flags;
 
-		spin_lock_irqsave(&ring->submit_lock, flags);
-		list_for_each_entry(submit, &ring->submits, node)
-			gpu->funcs->submit(gpu, submit);
-		spin_unlock_irqrestore(&ring->submit_lock, flags);
+			spin_lock_irqsave(&ring->submit_lock, flags);
+			list_for_each_entry(submit, &ring->submits, node)
+				gpu->funcs->submit(gpu, submit);
+			spin_unlock_irqrestore(&ring->submit_lock, flags);
+		}
 	}
 
 	pm_runtime_put(&gpu->pdev->dev);
@@ -936,6 +938,7 @@ int msm_gpu_init(struct drm_device *drm, struct platform_device *pdev,
 	gpu->cx_collapse = devm_reset_control_get_optional_exclusive(&pdev->dev,
 			"cx_collapse");
 
+	gpu->pdev = pdev;
 	platform_set_drvdata(pdev, &gpu->adreno_smmu);
 
 	msm_devfreq_init(gpu);

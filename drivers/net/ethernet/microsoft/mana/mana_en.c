@@ -1662,10 +1662,6 @@ static int mana_alloc_rx_wqe(struct mana_port_context *apc,
 		*cq_size += COMP_ENTRY_SIZE;
 	}
 
-	/* Reserve an extra slot for Fence completion
-	 * event (CQE_RX_OBJECT_FENCE) in case RX CQ is full.
-	 */
-	*cq_size += COMP_ENTRY_SIZE;
 	return 0;
 }
 
@@ -1719,7 +1715,7 @@ static struct mana_rxq *mana_create_rxq(struct mana_port_context *apc,
 		goto out;
 
 	rq_size = PAGE_ALIGN(rq_size);
-	cq_size = PAGE_ALIGN(roundup_pow_of_two(cq_size));
+	cq_size = PAGE_ALIGN(cq_size);
 
 	/* Create RQ */
 	memset(&spec, 0, sizeof(spec));
@@ -2276,15 +2272,10 @@ void mana_remove(struct gdma_dev *gd, bool suspending)
 {
 	struct gdma_context *gc = gd->gdma_context;
 	struct mana_context *ac = gd->driver_data;
-	struct device *dev;
+	struct device *dev = gc->dev;
 	struct net_device *ndev;
 	int err;
 	int i;
-
-	if (!gc || !ac)
-		return;
-
-	dev = gc->dev;
 
 	for (i = 0; i < ac->num_ports; i++) {
 		ndev = ac->ports[i];

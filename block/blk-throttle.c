@@ -486,23 +486,14 @@ static void throtl_pd_offline(struct blkg_policy_data *pd)
 		throtl_upgrade_state(tg->td);
 }
 
-static void tg_release(struct rcu_head *rcu)
-{
-	struct blkg_policy_data *pd =
-		&container_of(rcu, struct throtl_grp, rcu_head)->pd;
-	struct throtl_grp *tg = pd_to_tg(pd);
-
-	blkg_rwstat_exit(&tg->stat_bytes);
-	blkg_rwstat_exit(&tg->stat_ios);
-	kfree(tg);
-}
-
 static void throtl_pd_free(struct blkg_policy_data *pd)
 {
 	struct throtl_grp *tg = pd_to_tg(pd);
 
 	del_timer_sync(&tg->service_queue.pending_timer);
-	call_rcu(&pd_to_tg(pd)->rcu_head, tg_release);
+	blkg_rwstat_exit(&tg->stat_bytes);
+	blkg_rwstat_exit(&tg->stat_ios);
+	kfree(tg);
 }
 
 static struct throtl_grp *

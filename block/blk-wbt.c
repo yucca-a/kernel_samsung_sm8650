@@ -850,9 +850,7 @@ int wbt_init(struct request_queue *q)
 	/*
 	 * Assign rwb and add the stats callback.
 	 */
-	mutex_lock(&queue_rq_qos_mutex(q));
 	ret = rq_qos_add(q, &rwb->rqos);
-	mutex_unlock(&queue_rq_qos_mutex(q));
 	if (ret)
 		goto err_free;
 

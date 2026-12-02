@@ -1285,21 +1285,6 @@ int begin_new_exec(struct linux_binprm * bprm)
 		goto out;
 
 	/*
-	 * This must be done here to ensure that POSIX CPU timers which were
-	 * armed on the current task are dequeued from me::posix_cputimers.
-	 * Otherwise in case of a TID switch the deletion of the related POSIX
-	 * timer would not remove an enqueued timer because the TID lookup
-	 * of the old TID fails.
-	 */
-#ifdef CONFIG_POSIX_TIMERS
-	spin_lock_irq(&me->sighand->siglock);
-	posix_cpu_timers_exit(me);
-	spin_unlock_irq(&me->sighand->siglock);
-	exit_itimers(me);
-	flush_itimer_signals();
-#endif
-
-	/*
 	 * Cancel any io_uring activity across execve
 	 */
 	io_uring_task_cancel();
@@ -1319,20 +1304,6 @@ int begin_new_exec(struct linux_binprm * bprm)
 	retval = dma_buf_begin_new_exec(old_files);
 	if (retval)
 		goto out;
-
-	/*
-	 * We have to apply CLOEXEC before we change whether the process is
-	 * dumpable (in setup_new_exec) to avoid a race with a process in userspace
-	 * trying to access the should-be-closed file descriptors of a process
-	 * undergoing exec(2).
-	 *
-	 * This can block on filesystem ->flush() handlers, including waiting
-	 * for FUSE daemons, so do it before exec_mmap takes the
-	 * exec_update_lock.
-	 * This must happen after the point of no return, and after unsharing
-	 * the FD table.
-	 */
-	do_close_on_exec(me->files);
 
 	/*
 	 * Must be called _before_ exec_mmap() as bprm->mm is
@@ -1367,6 +1338,14 @@ int begin_new_exec(struct linux_binprm * bprm)
 		me->mm->abi_extend->dmabuf_info = current->dmabuf_info;
 	}
 
+#ifdef CONFIG_POSIX_TIMERS
+	spin_lock_irq(&me->sighand->siglock);
+	posix_cpu_timers_exit(me);
+	spin_unlock_irq(&me->sighand->siglock);
+	exit_itimers(me);
+	flush_itimer_signals();
+#endif
+
 	/*
 	 * Make the signal table private.
 	 */
@@ -1380,6 +1359,14 @@ int begin_new_exec(struct linux_binprm * bprm)
 	me->personality &= ~bprm->per_clear;
 
 	clear_syscall_work_syscall_user_dispatch(me);
+
+	/*
+	 * We have to apply CLOEXEC before we change whether the process is
+	 * dumpable (in setup_new_exec) to avoid a race with a process in userspace
+	 * trying to access the should-be-closed file descriptors of a process
+	 * undergoing exec(2).
+	 */
+	do_close_on_exec(me->files);
 
 	if (bprm->secureexec) {
 		/* Make sure parent cannot signal privileged process. */

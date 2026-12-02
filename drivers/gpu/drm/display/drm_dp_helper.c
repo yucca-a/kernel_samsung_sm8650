@@ -3843,9 +3843,7 @@ static int dp_aux_backlight_update_status(struct backlight_device *bd)
 
 	if (!backlight_is_blank(bd)) {
 		if (!bl->enabled) {
-			ret = drm_edp_backlight_enable(bl->aux, &bl->info, brightness);
-			if (ret)
-				return ret;
+			drm_edp_backlight_enable(bl->aux, &bl->info, brightness);
 			bl->enabled = true;
 			return 0;
 		}

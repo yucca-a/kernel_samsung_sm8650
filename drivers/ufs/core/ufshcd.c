@@ -3729,7 +3729,7 @@ int ufshcd_read_string_desc(struct ufs_hba *hba, u8 desc_index,
 {
 	struct uc_string_id *uc_str;
 	u8 *str;
-	int ret, uc_len;
+	int ret;
 
 	if (!buf)
 		return -EINVAL;
@@ -3754,19 +3754,11 @@ int ufshcd_read_string_desc(struct ufs_hba *hba, u8 desc_index,
 		goto out;
 	}
 
-	uc_len = uc_str->len - QUERY_DESC_HDR_SIZE;
-	if (uc_len % sizeof(*uc_str->uc)) {
-		dev_err(hba->dev, "String Desc has an odd UTF-16 payload length\n");
-		str = NULL;
-		ret = -EINVAL;
-		goto out;
-	}
-
 	if (ascii) {
 		ssize_t ascii_len;
 		int i;
-		/* Allow up to three UTF-8 bytes per UTF-16 code unit plus a NUL. */
-		ascii_len = uc_len / sizeof(*uc_str->uc) * 3 + 1;
+		/* remove header and divide by 2 to move from UTF16 to UTF8 */
+		ascii_len = (uc_str->len - QUERY_DESC_HDR_SIZE) / 2 + 1;
 		str = kzalloc(ascii_len, GFP_KERNEL);
 		if (!str) {
 			ret = -ENOMEM;
@@ -3778,7 +3770,7 @@ int ufshcd_read_string_desc(struct ufs_hba *hba, u8 desc_index,
 		 * we need to convert to utf-8 so it can be displayed
 		 */
 		ret = utf16s_to_utf8s(uc_str->uc,
-				      uc_len / sizeof(*uc_str->uc),
+				      uc_str->len - QUERY_DESC_HDR_SIZE,
 				      UTF16_BIG_ENDIAN, str, ascii_len - 1);
 
 		/* replace non-printable or non-ASCII characters with spaces */
@@ -3788,17 +3780,11 @@ int ufshcd_read_string_desc(struct ufs_hba *hba, u8 desc_index,
 		str[ret++] = '\0';
 
 	} else {
-		/*
-		 * Keep the bLength-sized raw output for the RPMB device ID ABI.
-		 * The two bytes beyond the UTF-16 payload are explicitly zeroed
-		 * instead of being read past the descriptor buffer.
-		 */
-		str = kzalloc(uc_str->len, GFP_KERNEL);
+		str = kmemdup(uc_str->uc, uc_str->len, GFP_KERNEL);
 		if (!str) {
 			ret = -ENOMEM;
 			goto out;
 		}
-		memcpy(str, uc_str->uc, uc_len);
 		ret = uc_str->len;
 	}
 out:
@@ -9500,7 +9486,7 @@ static int ufshcd_set_dev_pwr_mode(struct ufs_hba *hba,
 	 * we are functional while we are here, skip host resume in error
 	 * handling context.
 	 */
-	scsi_host_set_eh_noresume(hba->host, 1);
+	hba->host->eh_noresume = 1;
 
 	/*
 	 * Current function would be generally called from the power management
@@ -9530,7 +9516,7 @@ static int ufshcd_set_dev_pwr_mode(struct ufs_hba *hba,
 	}
 
 	scsi_device_put(sdp);
-	scsi_host_set_eh_noresume(hba->host, 0);
+	hba->host->eh_noresume = 0;
 	return ret;
 }
 
@@ -10384,7 +10370,7 @@ EXPORT_SYMBOL_GPL(ufshcd_system_thaw);
 static int ufshcd_set_dma_mask(struct ufs_hba *hba)
 {
 	if (hba->capabilities & MASK_64_ADDRESSING_SUPPORT) {
-		if (!dma_set_mask_and_coherent(hba->dev, ~0ULL))
+		if (!dma_set_mask_and_coherent(hba->dev, DMA_BIT_MASK(64)))
 			return 0;
 	}
 	return dma_set_mask_and_coherent(hba->dev, DMA_BIT_MASK(32));

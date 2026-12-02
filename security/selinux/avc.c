@@ -596,7 +596,7 @@ static int avc_latest_notif_update(struct selinux_avc *avc,
 		}
 	} else {
 		if (seqno > avc->avc_cache.latest_notif)
-			WRITE_ONCE(avc->avc_cache.latest_notif, seqno);
+			avc->avc_cache.latest_notif = seqno;
 	}
 	spin_unlock_irqrestore(&notif_lock, flag);
 
@@ -1152,11 +1152,8 @@ inline int avc_has_perm_noaudit(struct selinux_state *state,
 	int rc = 0;
 	u32 denied;
 
-	if (WARN_ON(!requested)) {
-		/* Provide a deny-all, audit-all decision to the caller. */
-		*avd = (struct av_decision){ .auditdeny = 0xffffffff };
+	if (WARN_ON(!requested))
 		return -EACCES;
-	}
 
 	rcu_read_lock();
 
@@ -1210,8 +1207,7 @@ int avc_has_perm(struct selinux_state *state, u32 ssid, u32 tsid, u16 tclass,
 
 u32 avc_policy_seqno(struct selinux_state *state)
 {
-	/* Writers hold notif_lock; readers only sample the sequence number. */
-	return READ_ONCE(state->avc->avc_cache.latest_notif);
+	return state->avc->avc_cache.latest_notif;
 }
 
 void avc_disable(void)
