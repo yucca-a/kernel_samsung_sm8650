@@ -50,7 +50,7 @@ if [[ ${USE_CCACHE:-1} == 1 ]] && command -v ccache >/dev/null 2>&1; then
   export PATH="$OUT/.ccache_bin:$PATH"
   echo "    ccache: on (dir=$CCACHE_DIR max=$CCACHE_MAXSIZE)"
 fi
-MAKE_ARGS="CC=clang ARCH=arm64 LLVM=1 LLVM_IAS=1"
+MAKE_ARGS="CC=clang ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION="
 
 # ---- stage vendored LKM-compatible features ----
 MODE="$MODE" bash "$HERE/apply_features.sh"
@@ -61,13 +61,18 @@ make -j"$JOBS" O="$OUT" $MAKE_ARGS "$BUILD_DEFCONFIG" >/dev/null
 BUILD_ID="${BUILD_ID:-${BUILD_NUM:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}}"
 rm -f localversion
 
-# Platform-aligned Samsung security trim: drop protections that break custom kernels,
-# while preserving vendor-compatible HUGEPAGE_POOL, KNOX_NCM, SKB_TRACER, UDMABUF, INTEGRITY,
-# MODULE_SIG (non-enforcing), and module-form ZRAM/ZSMALLOC.
+# Platform-aligned Samsung security trim & One UI 9 (EZK1) / GKI config alignment:
+# drop protections that conflict with custom kernels (including INTEGRITY when FIVE=n
+# and FUSE_WATCHDOG), while enabling LZMA EROFS decompression, SAFESETID, CIFS/DNS,
+# stock ZRAM/hibernation default compressors, and vendor-compatible Samsung hooks.
 COMMON_DISABLE="-d REKERNEL_LEGACY_NETLINK -d REKERNEL_NETWORK -d BBG_BLOCK_BOOT -d BBG_BLOCK_RECOVERY \
-  -d UH -d RKP -d KDP -d KDP_CRED -d KDP_NS -d SECURITY_DEFEX -d FIVE -d GAF -d GAF_V6 -d INTEGRITY_SIGNATURE \
+  -d UH -d RKP -d KDP -d KDP_CRED -d KDP_NS -d SECURITY_DEFEX -d INTEGRITY -d FIVE -d GAF -d GAF_V6 \
+  -d INTEGRITY_SIGNATURE -d FUSE_WATCHDOG -d ZRAM_DEF_COMP_LZ4 -d HIBERNATION_COMP_LZ4 \
   -d LTO_CLANG_FULL -d LTO_CLANG_THIN"
-PLATFORM_ALIGN="-e LTO_NONE -m ZSMALLOC -m ZRAM -e UDMABUF -e SKB_TRACER -e HUGEPAGE_POOL -e KNOX_NCM -e INTEGRITY"
+PLATFORM_ALIGN="-e LTO_NONE -m ZSMALLOC -m ZRAM -e ZRAM_DEF_COMP_LZORLE -e HIBERNATION_COMP_LZO \
+  -e EROFS_FS_ZIP_LZMA -e XZ_DEC_MICROLZMA -e SECURITY_SAFESETID -e CIFS -e DNS_RESOLVER \
+  --set-val GKI_TASK_STRUCT_VENDOR_SIZE_MAX 1024 \
+  -e UDMABUF -e SKB_TRACER -e HUGEPAGE_POOL -e KNOX_NCM"
 
 # Core + retained enhancements (LKM-compatible, no root implementation bundled)
 COMMON_ENABLE="-e REKERNEL -e BBG -e YUCCA_FAST_CHARGE -e NTSYNC \
