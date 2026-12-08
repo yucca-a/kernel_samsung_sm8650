@@ -462,8 +462,9 @@ debug_init(struct hrtimer *timer, clockid_t clockid,
 
 static inline void debug_activate(struct hrtimer *timer, enum hrtimer_mode mode, bool was_armed)
 {
+	(void)was_armed;
 	debug_hrtimer_activate(timer, mode);
-	trace_hrtimer_start(timer, mode, was_armed);
+	trace_hrtimer_start(timer, mode);
 }
 
 static struct hrtimer_clock_base *

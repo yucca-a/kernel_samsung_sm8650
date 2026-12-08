@@ -63,15 +63,19 @@ rm -f localversion
 
 # Platform-aligned Samsung security trim & One UI 9 (EZK1) / GKI config alignment:
 # drop protections that conflict with custom kernels (including INTEGRITY when FIVE=n
-# and FUSE_WATCHDOG), while enabling LZMA EROFS decompression, SAFESETID, CIFS/DNS,
-# stock ZRAM/hibernation default compressors, and vendor-compatible Samsung hooks.
+# and FUSE_WATCHDOG) and the 6.1.187-only Cortex-X4 REPEAT_TLBI erratum (4118414),
+# while keeping Samsung GAF v6 (GAFINFO / proca_gaf_get_addr), LZMA EROFS
+# decompression, SAFESETID, CIFS/DNS, stock ZRAM/hibernation default compressors,
+# and vendor-compatible Samsung hooks.
 COMMON_DISABLE="-d REKERNEL_LEGACY_NETLINK -d REKERNEL_NETWORK -d BBG_BLOCK_BOOT -d BBG_BLOCK_RECOVERY \
-  -d UH -d RKP -d KDP -d KDP_CRED -d KDP_NS -d SECURITY_DEFEX -d INTEGRITY -d FIVE -d GAF -d GAF_V6 \
+  -d UH -d RKP -d KDP -d KDP_CRED -d KDP_NS -d SECURITY_DEFEX -d INTEGRITY -d FIVE \
   -d INTEGRITY_SIGNATURE -d FUSE_WATCHDOG -d ZRAM_DEF_COMP_LZ4 -d HIBERNATION_COMP_LZ4 \
+  -d ARM64_ERRATUM_4118414 \
   -d LTO_CLANG_FULL -d LTO_CLANG_THIN"
 PLATFORM_ALIGN="-e LTO_NONE -m ZSMALLOC -m ZRAM -e ZRAM_DEF_COMP_LZORLE -e HIBERNATION_COMP_LZO \
   -e EROFS_FS_ZIP_LZMA -e XZ_DEC_MICROLZMA -e SECURITY_SAFESETID -e CIFS -e DNS_RESOLVER \
   --set-val GKI_TASK_STRUCT_VENDOR_SIZE_MAX 1024 \
+  -e GAF -d GAF_V3 -d GAF_V4 -d GAF_V5 -e GAF_V6 \
   -e UDMABUF -e SKB_TRACER -e HUGEPAGE_POOL -e KNOX_NCM"
 
 # Core + retained enhancements (LKM-compatible, no root implementation bundled)
@@ -115,7 +119,7 @@ fi
 grep -q '^CONFIG_LSM=.*baseband_guard' "$OUT/.config" || { echo "ERROR: baseband_guard missing from CONFIG_LSM" >&2; exit 1; }
 
 echo "=== config summary ==="
-for c in MODULES KPROBES KALLSYMS REKERNEL BBG YUCCA_FAST_CHARGE NTSYNC NTFS3_FS TCP_CONG_BBR IP6_NF_NAT IP_SET NETFILTER_XT_SET SYSVIPC POSIX_MQUEUE HUGEPAGE_POOL KNOX_NCM UDMABUF; do
+for c in MODULES KPROBES KALLSYMS REKERNEL BBG YUCCA_FAST_CHARGE NTSYNC NTFS3_FS TCP_CONG_BBR IP6_NF_NAT IP_SET NETFILTER_XT_SET SYSVIPC POSIX_MQUEUE GAF GAF_V6 HUGEPAGE_POOL KNOX_NCM UDMABUF; do
   printf '    %-22s %s\n' "$c" "$(grep -q "^CONFIG_$c=y" "$OUT/.config" && echo y || echo n)"
 done
 printf '    %-22s %s\n' "baseband_guard (LSM)" "$(grep -q '^CONFIG_LSM=.*baseband_guard' "$OUT/.config" && echo y || echo n)"
