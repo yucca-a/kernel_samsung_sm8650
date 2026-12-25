@@ -2907,8 +2907,12 @@ static void zram_reset_device(struct zram *zram)
 	part_stat_set_all(zram->disk->part0, 0);
 
 	/* I/O operation under all of CPU are done so let's free */
-	zram_meta_free(zram, zram->disksize);
-	zram->disksize = 0;
+	{
+		u64 disksize = zram->disksize;
+
+		zram->disksize = 0;
+		zram_meta_free(zram, disksize);
+	}
 	memset(&zram->stats, 0, sizeof(zram->stats));
 	if (zram->comp)
 		zcomp_destroy(zram->comp);
@@ -3302,8 +3306,11 @@ static void zram_count_entry_type(void *data, swp_entry_t swpent,
 	struct zram *zram = (struct zram *)data;
 	u32 index = swp_offset(swpent);
 
-	if (index >= (zram->disksize >> PAGE_SHIFT))
+	if (!zram || !down_read_trylock(&zram->init_lock))
 		return;
+	if (!init_done(zram) || !zram->table ||
+	    index >= (zram->disksize >> PAGE_SHIFT))
+		goto out_unlock;
 
 	zram_slot_lock(zram, index);
 	if (zram_allocated(zram, index)) {
@@ -3315,6 +3322,8 @@ static void zram_count_entry_type(void *data, swp_entry_t swpent,
 			(*huge) += PAGE_SIZE;
 	}
 	zram_slot_unlock(zram, index);
+out_unlock:
+	up_read(&zram->init_lock);
 }
 
 static void zram_show_entry_type(void *data, struct seq_file *m,
@@ -3421,17 +3430,24 @@ static void zram_writeback_work(struct work_struct *work)
 	struct zram_request *req;
 	struct list_head *list = &zw->list;
 	u32 index;
+	bool locked = zram && down_read_trylock(&zram->init_lock);
+	bool ready = locked && init_done(zram) && zram->table;
 
 	while (!list_empty(list)) {
 		req = list_first_entry(list, struct zram_request, list);
-		while (req->first < req->last) {
-			index = req->index[req->first++];
-			zram_writeback_index(zram, index, &buf, true);
+		if (ready) {
+			while (req->first < req->last) {
+				index = req->index[req->first++];
+				zram_writeback_index(zram, index, &buf, true);
+			}
 		}
 		list_del_init(&req->list);
 		kvfree(req);
 	}
-	zram_flush_writeback_buffer(zram, buf);
+	if (buf)
+		zram_flush_writeback_buffer(zram, buf);
+	if (locked)
+		up_read(&zram->init_lock);
 	kfree(zw);
 }
 
@@ -3467,26 +3483,28 @@ static void zram_request_writeback(void *data, swp_entry_t swpent, int swapcount
 	struct zram *zram = (struct zram *)data;
 	u32 index = swp_offset(swpent);
 
-	if (swapcount > 1)
+	if (swapcount > 1 || !zram || !down_read_trylock(&zram->init_lock))
 		return;
-	if (!zram_wb_available(zram))
-		return;
+	if (!init_done(zram) || !zram->table || !zram_wb_available(zram))
+		goto out_unlock;
 	if (index >= (zram->disksize >> PAGE_SHIFT))
-		return;
+		goto out_unlock;
 	if (!zram_slot_trylock(zram, index))
-		return;
+		goto out_unlock;
 	if (!zram_allocated(zram, index) ||
 			zram_test_flag(zram, index, ZRAM_IDLE) ||
 			zram_test_flag(zram, index, ZRAM_WB) ||
 			zram_test_flag(zram, index, ZRAM_SAME) ||
 			zram_test_flag(zram, index, ZRAM_UNDER_WB)) {
 		zram_slot_unlock(zram, index);
-		return;
+		goto out_unlock;
 	}
 	zram_reset_lru_entry(zram, index);
 	zram_set_flag(zram, index, ZRAM_IDLE);
 	zram_slot_unlock(zram, index);
 	zram_add_to_request(zram, index, WRITEBACK);
+out_unlock:
+	up_read(&zram->init_lock);
 }
 
 static void zram_prefetch_entry(struct zram *zram, u32 index)
@@ -3495,25 +3513,33 @@ static void zram_prefetch_entry(struct zram *zram, u32 index)
 	unsigned long blk_idx;
 	unsigned long chunk_idx;
 
+	if (!zram || !down_read_trylock(&zram->init_lock))
+		return;
+	if (!init_done(zram) || !zram->table || !zram->read_req_bitmap ||
+	    index >= (zram->disksize >> PAGE_SHIFT))
+		goto out_unlock;
+
 	zram_slot_lock(zram, index);
 	if (!zram_allocated(zram, index) ||
 			!zram_test_flag(zram, index, ZRAM_WB) ||
 			!zram_test_flag(zram, index, ZRAM_PPR)) {
 		zram_slot_unlock(zram, index);
-		return;
+		goto out_unlock;
 	}
 	handle = zram_get_element(zram, index);
 	blk_idx = handle >> IDX_SHIFT;
 	chunk_idx = blk_to_chunk_idx(blk_idx);
 	if (test_and_set_bit(chunk_idx, zram->read_req_bitmap)) {
 		zram_slot_unlock(zram, index);
-		return;
+		goto out_unlock;
 	}
 	zram_inc_wb_table(zram, blk_idx);
 	zram_slot_unlock(zram, index);
 	if (read_from_bdev(zram, NULL, handle, NULL) < 0)
 		zram_dec_wb_table(zram, blk_idx);
 	atomic64_inc(&zram->stats.bd_ppr_reads);
+out_unlock:
+	up_read(&zram->init_lock);
 }
 
 static void zram_request_prefetch(void *data, swp_entry_t swpent)
@@ -3521,18 +3547,23 @@ static void zram_request_prefetch(void *data, swp_entry_t swpent)
 	struct zram *zram = (struct zram *)data;
 	u32 index = swp_offset(swpent);
 
-	if (index >= (zram->disksize >> PAGE_SHIFT))
+	if (!zram || !down_read_trylock(&zram->init_lock))
 		return;
+	if (!init_done(zram) || !zram->table ||
+	    index >= (zram->disksize >> PAGE_SHIFT))
+		goto out_unlock;
 	if (!zram_slot_trylock(zram, index))
-		return;
+		goto out_unlock;
 	if (!zram_allocated(zram, index) ||
 			!zram_test_flag(zram, index, ZRAM_WB) ||
 			!zram_test_flag(zram, index, ZRAM_PPR)) {
 		zram_slot_unlock(zram, index);
-		return;
+		goto out_unlock;
 	}
 	zram_slot_unlock(zram, index);
 	zram_add_to_request(zram, index, PREFETCH);
+out_unlock:
+	up_read(&zram->init_lock);
 }
 
 static int zram_prefetchd(void *p)
